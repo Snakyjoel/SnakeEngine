@@ -21,10 +21,10 @@
 		"gf"
 	],
 	"weekBackground": "tutorial",
-	"storyName": "",
+	"storyName": "Tutorial",
 	"album": "volume1",
 	"weekBefore": "tutorial",
-	"weekName": "Tutorial",
+	"weekName": "tutorial",
 	"startUnlocked": true,
 	"hideStoryMode": false,
 	"hideFreeplay": false

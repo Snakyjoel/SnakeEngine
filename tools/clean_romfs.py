@@ -27,6 +27,11 @@ def sync_clean(assets_dir, romfs_dir):
             elif ext == ".adp":
                 source_exists = os.path.exists(os.path.join(matching_asset_dir, name + ".adp")) or \
                                 os.path.exists(os.path.join(matching_asset_dir, name + ".ogg"))
+            elif ext == ".snaky":
+                source_exists = os.path.exists(os.path.join(matching_asset_dir, name + ".snaky")) or \
+                                os.path.exists(os.path.join(matching_asset_dir, name + ".snks")) or \
+                                os.path.exists(os.path.join(matching_asset_dir, name + ".mp4")) or \
+                                os.path.exists(os.path.join(matching_asset_dir, name + ".mkv"))
             else:
                 source_exists = os.path.exists(os.path.join(matching_asset_dir, f))
 

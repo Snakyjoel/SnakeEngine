@@ -1,78 +1,79 @@
 {
-	"animations": [
-		{
-			"offsets": [
-				0,
-				0
-			],
-			"loop": false,
-			"anim": "idle",
-			"fps": 24,
-			"name": "idle spirit_",
-			"indices": []
-		},
-		{
-			"offsets": [
-				0,
-				0
-			],
-			"loop": false,
-			"anim": "singLEFT",
-			"fps": 24,
-			"name": "left_",
-			"indices": []
-		},
-		{
-			"offsets": [
-				12,
-				18
-			],
-			"loop": false,
-			"anim": "singDOWN",
-			"fps": 24,
-			"name": "spirit down_",
-			"indices": []
-		},
-		{
-			"offsets": [
-				0,
-				0
-			],
-			"loop": false,
-			"anim": "singRIGHT",
-			"fps": 24,
-			"name": "right_",
-			"indices": []
-		},
-		{
-			"offsets": [
-				0,
-				0
-			],
-			"loop": false,
-			"anim": "singUP",
-			"fps": 24,
-			"name": "up_",
-			"indices": []
-		}
-	],
-	"no_antialiasing": true,
-	"image": "characters/spirit",
-	"position": [
-		120,
-		400
-	],
-	"healthicon": "spirit-pixel",
-	"flip_x": false,
-	"healthbar_colors": [
-		255,
-		60,
-		110
-	],
-	"camera_position": [
-		-240,
-		-330
-	],
-	"sing_duration": 4,
-	"scale": 6
+    "_editor_isPlayer": false,
+    "animations": [
+        {
+            "anim": "idle",
+            "fps": 24,
+            "indices": [],
+            "loop": false,
+            "name": "idle spirit_",
+            "offsets": [
+                0,
+                0
+            ]
+        },
+        {
+            "anim": "singLEFT",
+            "fps": 24,
+            "indices": [],
+            "loop": false,
+            "name": "left_",
+            "offsets": [
+                18,
+                0
+            ]
+        },
+        {
+            "anim": "singDOWN",
+            "fps": 24,
+            "indices": [],
+            "loop": false,
+            "name": "spirit down_",
+            "offsets": [
+                76,
+                52
+            ]
+        },
+        {
+            "anim": "singRIGHT",
+            "fps": 24,
+            "indices": [],
+            "loop": false,
+            "name": "right_",
+            "offsets": [
+                -12,
+                0
+            ]
+        },
+        {
+            "anim": "singUP",
+            "fps": 24,
+            "indices": [],
+            "loop": false,
+            "name": "up_",
+            "offsets": [
+                0,
+                24
+            ]
+        }
+    ],
+    "camera_position": [
+        -240,
+        -330
+    ],
+    "flip_x": false,
+    "healthbar_colors": [
+        255,
+        60,
+        110
+    ],
+    "healthicon": "spirit-pixel",
+    "image": "characters/spirit",
+    "no_antialiasing": true,
+    "position": [
+        120,
+        400
+    ],
+    "scale": 6.0,
+    "sing_duration": 4.0
 }

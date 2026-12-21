@@ -6,10 +6,40 @@
 #include <dirent.h>
 #include <stdio.h>
 #include <algorithm>
+#include <unordered_map>
 
+static LightLock s_romfsCacheLock;
+static bool s_romfsCacheLockInit = false;
+static std::unordered_map<std::string, bool> s_romfsExistsCache;
+static std::unordered_map<std::string, std::string> s_romfsResolveCache;
+
+static inline void ensureRomfsCacheLock() {
+    if (!s_romfsCacheLockInit) {
+        LightLock_Init(&s_romfsCacheLock);
+        s_romfsCacheLockInit = true;
+    }
+}
 
 std::string Paths::resolve(const std::string& path) {
     if (path.empty()) return path;
+
+    std::string modResolved;
+    bool modExists = false;
+    if (ModHandler::get().tryResolveIndexedModPath(path, modResolved, modExists)) {
+        return modResolved;
+    }
+
+    if (path.find("romfs:/") == 0) {
+        ensureRomfsCacheLock();
+        LightLock_Lock(&s_romfsCacheLock);
+        auto it = s_romfsResolveCache.find(path);
+        if (it != s_romfsResolveCache.end()) {
+            std::string res = it->second;
+            LightLock_Unlock(&s_romfsCacheLock);
+            return res;
+        }
+        LightLock_Unlock(&s_romfsCacheLock);
+    }
 
     struct stat st;
     if (stat(path.c_str(), &st) == 0) {
@@ -76,15 +106,25 @@ std::string Paths::resolve(const std::string& path) {
         }
     }
 
+    if (path.find("romfs:/") == 0) {
+        ensureRomfsCacheLock();
+        LightLock_Lock(&s_romfsCacheLock);
+        s_romfsResolveCache[path] = currentPath;
+        LightLock_Unlock(&s_romfsCacheLock);
+    }
     return currentPath;
 }
 
 static bool checkAndResolve(const std::string& candidatePath, std::string& outPath) {
     if (candidatePath.empty()) return false;
-    std::string resolved = Paths::resolve(candidatePath);
-    struct stat st;
-    if (stat(resolved.c_str(), &st) == 0) {
-        outPath = resolved;
+    std::string resolved;
+    bool exists = false;
+    if (ModHandler::get().tryResolveIndexedModPath(candidatePath, resolved, exists)) {
+        if (exists) { outPath = resolved; return true; }
+        return false;
+    }
+    if (Paths::fileExists(candidatePath)) {
+        outPath = Paths::resolve(candidatePath);
         return true;
     }
     return false;
@@ -92,6 +132,32 @@ static bool checkAndResolve(const std::string& candidatePath, std::string& outPa
 
 bool Paths::fileExists(const std::string& path) {
     if (path.empty()) return false;
+
+    std::string modResolved;
+    bool modExists = false;
+    if (ModHandler::get().tryResolveIndexedModPath(path, modResolved, modExists)) {
+        return modExists;
+    }
+
+    if (path.find("romfs:/") == 0) {
+        ensureRomfsCacheLock();
+        LightLock_Lock(&s_romfsCacheLock);
+        auto it = s_romfsExistsCache.find(path);
+        if (it != s_romfsExistsCache.end()) {
+            bool ex = it->second;
+            LightLock_Unlock(&s_romfsCacheLock);
+            return ex;
+        }
+        LightLock_Unlock(&s_romfsCacheLock);
+
+        struct stat buffer;
+        bool ex = (stat(resolve(path).c_str(), &buffer) == 0);
+        LightLock_Lock(&s_romfsCacheLock);
+        s_romfsExistsCache[path] = ex;
+        LightLock_Unlock(&s_romfsCacheLock);
+        return ex;
+    }
+
     struct stat buffer;
     return (stat(resolve(path).c_str(), &buffer) == 0);
 }
@@ -687,4 +753,190 @@ void Paths_freeSpriteSheet(C2D_SpriteSheet sheet) {
         C2D_SpriteSheetFree(sheet);
         #define C2D_SpriteSheetFree(sheet) Paths_freeSpriteSheet(sheet)
     }
+}
+
+void Paths_freeAsyncPayload(AsyncTexPayload& payload) {
+    if (payload.prebuiltSheet) {
+        Paths_freeSpriteSheet(payload.prebuiltSheet);
+        payload.prebuiltSheet = nullptr;
+    }
+    if (payload.buffer) {
+        linearFree(payload.buffer);
+        payload.buffer = nullptr;
+    }
+    payload.size = 0;
+    payload.kind = AsyncTexPayload::NONE;
+}
+
+bool Paths_decodeTextureAsync(const char* path, AsyncTexPayload& out) {
+    Paths_freeAsyncPayload(out);
+    if (!path || !path[0]) return false;
+
+    std::string resolvedPath = Paths::resolve(path);
+    if (resolvedPath.empty()) return false;
+
+    auto tryRawtex = [&](const std::string& p) -> bool {
+        FILE* f = fopen(p.c_str(), "rb");
+        if (!f) return false;
+        struct RawTexHeader {
+            char magic[4];
+            uint16_t width;
+            uint16_t height;
+            uint16_t origW;
+            uint16_t origH;
+        } header;
+        bool ok = false;
+        if (fread(&header, sizeof(RawTexHeader), 1, f) == 1 &&
+            (strncmp(header.magic, "RWTX", 4) == 0 ||
+             strncmp(header.magic, "RWT4", 4) == 0 ||
+             strncmp(header.magic, "RWT5", 4) == 0)) {
+            GPU_TEXCOLOR fmt = GPU_RGBA8;
+            if (strncmp(header.magic, "RWT4", 4) == 0) fmt = GPU_RGBA4;
+            else if (strncmp(header.magic, "RWT5", 4) == 0) fmt = GPU_RGB565;
+            size_t bpp = (fmt == GPU_RGBA4 || fmt == GPU_RGB565) ? 2 : 4;
+            size_t dataSize = (size_t)header.width * header.height * bpp;
+            void* buf = linearAlloc(dataSize);
+            if (buf) {
+                if (fread(buf, 1, dataSize, f) == dataSize) {
+                    out.kind = AsyncTexPayload::RAW_PIXELS;
+                    out.buffer = buf;
+                    out.size = dataSize;
+                    out.width = header.width;
+                    out.height = header.height;
+                    out.origW = header.origW;
+                    out.origH = header.origH;
+                    out.format = fmt;
+                    ok = true;
+                } else {
+                    linearFree(buf);
+                }
+            }
+        }
+        fclose(f);
+        return ok;
+    };
+
+    auto tryPng = [&](const std::string& p) -> bool {
+        void* buf = nullptr;
+        size_t sz = 0;
+        u16 pw = 0, ph = 0, ow = 0, oh = 0;
+        if (!TextureLoader::decodePngSwizzled(p, buf, sz, pw, ph, ow, oh)) return false;
+        out.kind = AsyncTexPayload::RAW_PIXELS;
+        out.buffer = buf;
+        out.size = sz;
+        out.width = pw;
+        out.height = ph;
+        out.origW = ow;
+        out.origH = oh;
+        out.format = GPU_RGBA8;
+        return true;
+    };
+
+    if (resolvedPath.find(".rawtex") != std::string::npos) {
+        return tryRawtex(resolvedPath);
+    }
+    if (resolvedPath.find(".png") != std::string::npos) {
+        return tryPng(resolvedPath);
+    }
+
+    FILE* f = fopen(resolvedPath.c_str(), "rb");
+    if (f) {
+        fseek(f, 0, SEEK_END);
+        long sz = ftell(f);
+        fseek(f, 0, SEEK_SET);
+        if (sz > 0) {
+            void* buf = linearAlloc((size_t)sz);
+            if (buf) {
+                if (fread(buf, 1, (size_t)sz, f) == (size_t)sz) {
+                    C2D_SpriteSheet sheet = C2D_SpriteSheetLoadFromMem(buf, (size_t)sz);
+                    linearFree(buf);
+                    if (sheet) {
+                        out.kind = AsyncTexPayload::T3X_SHEET;
+                        out.prebuiltSheet = sheet;
+                        fclose(f);
+                        return true;
+                    }
+                } else {
+                    linearFree(buf);
+                }
+            }
+        }
+        fclose(f);
+    }
+
+    size_t dot = resolvedPath.find_last_of('.');
+    if (dot != std::string::npos) {
+        if (tryRawtex(resolvedPath.substr(0, dot) + ".rawtex")) return true;
+        if (tryPng(resolvedPath.substr(0, dot) + ".png")) return true;
+    }
+    return false;
+}
+
+C2D_SpriteSheet Paths_uploadTextureAsync(AsyncTexPayload& payload) {
+    if (payload.kind == AsyncTexPayload::T3X_SHEET && payload.prebuiltSheet) {
+        C2D_SpriteSheet sheet = payload.prebuiltSheet;
+        payload.prebuiltSheet = nullptr;
+        payload.kind = AsyncTexPayload::NONE;
+        return sheet;
+    }
+
+    if (payload.kind == AsyncTexPayload::T3X_MEM && payload.buffer && payload.size > 0) {
+        C2D_SpriteSheet sheet = C2D_SpriteSheetLoadFromMem(payload.buffer, payload.size);
+        Paths_freeAsyncPayload(payload);
+        return sheet;
+    }
+
+    if (payload.kind == AsyncTexPayload::RAW_PIXELS && payload.buffer && payload.width > 0 && payload.height > 0) {
+        struct Mock_Tex3DS_Texture_s {
+            u16 numSubTextures;
+            u16 width;
+            u16 height;
+            u8 format;
+            u8 mipmapLevels;
+            Tex3DS_SubTexture subTextures[1];
+        };
+        struct Mock_C2D_SpriteSheet_s {
+            Mock_Tex3DS_Texture_s* t3x;
+            C3D_Tex tex;
+        };
+
+        C3D_Tex* texArray = (C3D_Tex*)malloc(sizeof(C3D_Tex));
+        if (texArray) {
+            memset(texArray, 0, sizeof(C3D_Tex));
+            if (C3D_TexInit(texArray, payload.width, payload.height, payload.format)) {
+                C3D_TexUpload(texArray, payload.buffer);
+                C3D_TexFlush(texArray);
+                Paths_freeAsyncPayload(payload);
+
+                Mock_C2D_SpriteSheet_s* mock = (Mock_C2D_SpriteSheet_s*)malloc(sizeof(Mock_C2D_SpriteSheet_s));
+                Mock_Tex3DS_Texture_s* t3xMock = (Mock_Tex3DS_Texture_s*)malloc(sizeof(Mock_Tex3DS_Texture_s));
+                if (mock && t3xMock) {
+                    t3xMock->numSubTextures = 1;
+                    t3xMock->width = payload.width;
+                    t3xMock->height = payload.height;
+                    t3xMock->format = payload.format;
+                    t3xMock->mipmapLevels = 1;
+                    t3xMock->subTextures[0].width = payload.origW;
+                    t3xMock->subTextures[0].height = payload.origH;
+                    t3xMock->subTextures[0].left = 0.0f;
+                    t3xMock->subTextures[0].top = 1.0f;
+                    t3xMock->subTextures[0].right = (float)payload.origW / payload.width;
+                    t3xMock->subTextures[0].bottom = 1.0f - ((float)payload.origH / payload.height);
+
+                    mock->t3x = t3xMock;
+                    mock->tex = *texArray;
+                    free(texArray);
+                    mockSheets.insert(mock);
+                    return (C2D_SpriteSheet)mock;
+                }
+                if (mock) free(mock);
+                if (t3xMock) free(t3xMock);
+                C3D_TexDelete(texArray);
+            }
+            free(texArray);
+        }
+    }
+
+    Paths_freeAsyncPayload(payload);
+    return nullptr;
 }

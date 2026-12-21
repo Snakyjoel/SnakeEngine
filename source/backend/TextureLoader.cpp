@@ -6,11 +6,10 @@
 #include <cstdio>
 #include <algorithm>
 
-bool TextureLoader::loadPng(const std::string& path, C3D_Tex** outTex, Tex3DS_SubTexture** outSubtex) {
-    if (!outTex || !outSubtex) return false;
-    *outTex = nullptr;
-    *outSubtex = nullptr;
-
+bool TextureLoader::decodePngSwizzled(const std::string& path, void*& outSwizzled, size_t& outSize,
+                                      u16& outPw, u16& outPh, u16& outOrigW, u16& outOrigH) {
+    outSwizzled = nullptr;
+    outSize = 0;
     if (path.empty() || !Paths::fileExists(path)) return false;
 
     int w = 0, h = 0, c = 0;
@@ -20,23 +19,14 @@ bool TextureLoader::loadPng(const std::string& path, C3D_Tex** outTex, Tex3DS_Su
         return false;
     }
 
-    int pw = 1, ph = 1;
+    // pica200 needs at least 8x8 (one swizzle tile)
+    int pw = 8, ph = 8;
     while (pw < w) pw *= 2;
     while (ph < h) ph *= 2;
-
-    C3D_Tex* tex = new C3D_Tex();
-    memset(tex, 0, sizeof(C3D_Tex));
-    if (!C3D_TexInit(tex, pw, ph, GPU_RGBA8)) {
-        delete tex;
-        stbi_image_free(data);
-        return false;
-    }
 
     size_t sz = (size_t)pw * ph * 4;
     uint32_t* swizzled = (uint32_t*)linearAlloc(sz);
     if (!swizzled) {
-        C3D_TexDelete(tex);
-        delete tex;
         stbi_image_free(data);
         return false;
     }
@@ -60,13 +50,40 @@ bool TextureLoader::loadPng(const std::string& path, C3D_Tex** outTex, Tex3DS_Su
     }
     stbi_image_free(data);
 
+    outSwizzled = swizzled;
+    outSize = sz;
+    outPw = (u16)pw;
+    outPh = (u16)ph;
+    outOrigW = (u16)w;
+    outOrigH = (u16)h;
+    return true;
+}
+
+bool TextureLoader::loadPng(const std::string& path, C3D_Tex** outTex, Tex3DS_SubTexture** outSubtex) {
+    if (!outTex || !outSubtex) return false;
+    *outTex = nullptr;
+    *outSubtex = nullptr;
+
+    void* swizzled = nullptr;
+    size_t sz = 0;
+    u16 pw = 0, ph = 0, w = 0, h = 0;
+    if (!decodePngSwizzled(path, swizzled, sz, pw, ph, w, h)) return false;
+
+    C3D_Tex* tex = new C3D_Tex();
+    memset(tex, 0, sizeof(C3D_Tex));
+    if (!C3D_TexInit(tex, pw, ph, GPU_RGBA8)) {
+        delete tex;
+        linearFree(swizzled);
+        return false;
+    }
+
     C3D_TexUpload(tex, swizzled);
     C3D_TexFlush(tex);
     linearFree(swizzled);
 
     Tex3DS_SubTexture* sub = new Tex3DS_SubTexture();
-    sub->width  = (u16)w;
-    sub->height = (u16)h;
+    sub->width  = w;
+    sub->height = h;
     sub->left   = 0.0f;
     sub->top    = 1.0f;
     sub->right  = (float)w / (float)pw;

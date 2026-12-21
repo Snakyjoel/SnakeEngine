@@ -2,6 +2,7 @@
 #include <string>
 #include <vector>
 #include <map>
+#include <unordered_map>
 
 #ifdef _3DS
 #include <3ds.h>
@@ -15,6 +16,8 @@ struct ModMetadata {
     bool hasPackJson = false;
     bool active = true;
     bool runsGlobally = false;
+    std::unordered_map<std::string, std::string> indexedFiles;
+    bool indexBuilt = false;
 };
 
 struct ModSong {
@@ -39,6 +42,7 @@ public:
     std::string getModPath(const std::string& relativePath);
     std::string getModFolderOfFile(const std::string& relativePath);
     bool fileExists(const std::string& path);
+    bool tryResolveIndexedModPath(const std::string& path, std::string& outResolved, bool& outExists);
     
     std::vector<ModMetadata>& getMods() { return mods; }
     void reorderMod(int from, int to);

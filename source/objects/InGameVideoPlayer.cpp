@@ -14,11 +14,27 @@ InGameVideoPlayer::InGameVideoPlayer(const std::string& videoPath, bool inFrontO
 
     std::string resolvedPath = videoPath;
     if (resolvedPath.find('/') == std::string::npos && resolvedPath.find('\\') == std::string::npos) {
-        std::string videoName = resolvedPath;
-        if (videoName.length() < 6 || videoName.compare(videoName.length() - 6, 6, ".snaky") != 0) {
-            videoName += ".snaky";
+        std::string stem = resolvedPath;
+        bool hasSnaky = (stem.length() >= 6 && stem.compare(stem.length() - 6, 6, ".snaky") == 0);
+        bool hasMp4 = (stem.length() >= 4 && stem.compare(stem.length() - 4, 4, ".mp4") == 0);
+        if (hasSnaky) stem.resize(stem.length() - 6);
+        else if (hasMp4) stem.resize(stem.length() - 4);
+
+        std::string snakyCand = Paths::getPath(stem + ".snaky", "videos");
+        std::string mp4Cand = Paths::getPath(stem + ".mp4", "videos");
+        FILE* fTest = fopen(snakyCand.c_str(), "rb");
+        if (fTest) {
+            fclose(fTest);
+            resolvedPath = snakyCand;
+        } else {
+            FILE* fMp4 = fopen(mp4Cand.c_str(), "rb");
+            if (fMp4) {
+                fclose(fMp4);
+                resolvedPath = mp4Cand;
+            } else {
+                resolvedPath = hasMp4 ? mp4Cand : snakyCand;
+            }
         }
-        resolvedPath = Paths::getPath(videoName, "videos");
     }
     path = resolvedPath;
 
@@ -36,7 +52,7 @@ InGameVideoPlayer::InGameVideoPlayer(const std::string& videoPath, bool inFrontO
         return;
     }
 
-    GPU_TEXCOLOR texFmt = (decoder.getFormat() == 1) ? GPU_RGBA4 : GPU_RGB565;
+    GPU_TEXCOLOR texFmt = (decoder.getFormat() == 1) ? GPU_RGBA4 : (decoder.getFormat() == 2 ? GPU_RGB8 : GPU_RGB565);
     GPU_TEXTURE_FILTER_PARAM filter = ClientPrefs::globalAntialiasing ? GPU_LINEAR : GPU_NEAREST;
     for (int i = 0; i < 2; i++) {
         C3D_TexInit(&tex[i], 512, 256, texFmt);
@@ -109,7 +125,14 @@ void InGameVideoPlayer::processGPUTransfer(uint16_t* frameBuf, int ringSlot) {
 
     currentTex ^= 1;
 
-    GX_TRANSFER_FORMAT transferFmt = (decoder.getFormat() == 1) ? GX_TRANSFER_FMT_RGBA4 : GX_TRANSFER_FMT_RGB565;
+    if (decoder.getFormat() == 3) {
+        decoder.convertYUV420ToRGB565Tex((const uint8_t*)frameBuf, &tex[currentTex]);
+        decoder.releaseFrame(ringSlot);
+        firstFrameReady = true;
+        return;
+    }
+
+    GX_TRANSFER_FORMAT transferFmt = (decoder.getFormat() == 1) ? GX_TRANSFER_FMT_RGBA4 : (decoder.getFormat() == 2 ? GX_TRANSFER_FMT_RGB8 : GX_TRANSFER_FMT_RGB565);
     u32 transferH = (decoder.getHeight() + 7) & ~7;
     if (transferH == 0 || transferH > 256) transferH = 256;
 

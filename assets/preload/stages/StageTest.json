@@ -24,5 +24,36 @@
     "opponent_camera": [
         500,
         300
+    ],
+    "objects": [
+        {
+            "type": "animatedSprite",
+            "name": "floor",
+            "image": "stage",
+            "x": 24,
+            "y": -124,
+            "scroll": [1.0, 1.0],
+            "scale": [3.5, 3.5],
+            "firstAnimation": "floor",
+            "animations": [
+                { "anim": "floor", "name": "floor", "fps": 1, "loop": false }
+            ]
+        },
+        { "type": "gf" },
+        { "type": "dad" },
+        { "type": "boyfriend" },
+        {
+            "type": "animatedSprite",
+            "name": "top",
+            "image": "stage",
+            "x": 100,
+            "y": -459,
+            "scroll": [1.5, 1.5],
+            "scale": [2.86, 2.86],
+            "firstAnimation": "top",
+            "animations": [
+                { "anim": "top", "name": "top", "fps": 1, "loop": false }
+            ]
+        }
     ]
 }

@@ -15,11 +15,18 @@ static const Frame* findAlphabetFrame(CachedSpritesheet* sheet, const std::strin
     outOffset = {0.0f, 0.0f};
 
     static CachedSpritesheet* cachedSheet = nullptr;
-    static std::unordered_map<std::string, const Frame*> frameCache;
+    static C2D_SpriteSheet cachedC2DSheet = nullptr;
+    static C3D_Tex* cachedRawTex = nullptr;
+    static size_t cachedFrameCount = 0;
+    static std::unordered_map<std::string, int> frameCache;
     static std::unordered_map<std::string, CharOffset> offsetCache;
 
-    if (cachedSheet != sheet) {
+    if (cachedSheet != sheet || cachedC2DSheet != sheet->sheet ||
+        cachedRawTex != sheet->rawTex || cachedFrameCount != sheet->frames.size()) {
         cachedSheet = sheet;
+        cachedC2DSheet = sheet->sheet;
+        cachedRawTex = sheet->rawTex;
+        cachedFrameCount = sheet->frames.size();
         frameCache.clear();
         offsetCache.clear();
     }
@@ -27,7 +34,8 @@ static const Frame* findAlphabetFrame(CachedSpritesheet* sheet, const std::strin
     auto it = frameCache.find(key);
     if (it != frameCache.end()) {
         outOffset = offsetCache[key];
-        return it->second;
+        int idx = it->second;
+        return (idx >= 0 && idx < (int)sheet->frames.size()) ? &sheet->frames[idx] : nullptr;
     }
 
     std::string animPrefix;
@@ -63,34 +71,34 @@ static const Frame* findAlphabetFrame(CachedSpritesheet* sheet, const std::strin
     }
 
     std::string targetPsychBold = animPrefix + " bold instance 10000";
-    for (const auto& f : sheet->frames) {
-        if (f.name == targetPsychBold) {
-            frameCache[key] = &f;
+    for (int i = 0; i < (int)sheet->frames.size(); ++i) {
+        if (sheet->frames[i].name == targetPsychBold) {
+            frameCache[key] = i;
             offsetCache[key] = customOffset;
             outOffset = customOffset;
-            return &f;
+            return &sheet->frames[i];
         }
     }
 
     // Fallback
     std::string boldStart = animPrefix + " bold";
-    for (const auto& f : sheet->frames) {
-        if (f.name.find(boldStart) == 0) {
-            frameCache[key] = &f;
+    for (int i = 0; i < (int)sheet->frames.size(); ++i) {
+        if (sheet->frames[i].name.find(boldStart) == 0) {
+            frameCache[key] = i;
             offsetCache[key] = customOffset;
             outOffset = customOffset;
-            return &f;
+            return &sheet->frames[i];
         }
     }
 
     // Fallback for character-prefix format
     std::string legacyPrefix = "character-" + animPrefix + "0000";
-    for (const auto& f : sheet->frames) {
-        if (f.name == legacyPrefix) {
-            frameCache[key] = &f;
+    for (int i = 0; i < (int)sheet->frames.size(); ++i) {
+        if (sheet->frames[i].name == legacyPrefix) {
+            frameCache[key] = i;
             offsetCache[key] = {0.0f, 0.0f};
             outOffset = {0.0f, 0.0f};
-            return &f;
+            return &sheet->frames[i];
         }
     }
 
@@ -98,12 +106,12 @@ static const Frame* findAlphabetFrame(CachedSpritesheet* sheet, const std::strin
     std::string upperPrefix = animPrefix;
     std::transform(upperPrefix.begin(), upperPrefix.end(), upperPrefix.begin(), ::toupper);
     upperPrefix += "0000";
-    for (const auto& f : sheet->frames) {
-        if (f.name == upperPrefix) {
-            frameCache[key] = &f;
+    for (int i = 0; i < (int)sheet->frames.size(); ++i) {
+        if (sheet->frames[i].name == upperPrefix) {
+            frameCache[key] = i;
             offsetCache[key] = {0.0f, 0.0f};
             outOffset = {0.0f, 0.0f};
-            return &f;
+            return &sheet->frames[i];
         }
     }
 
@@ -112,7 +120,7 @@ static const Frame* findAlphabetFrame(CachedSpritesheet* sheet, const std::strin
         return findAlphabetFrame(sheet, "?", outOffset);
     }
 
-    frameCache[key] = nullptr;
+    frameCache[key] = -1;
     offsetCache[key] = {0.0f, 0.0f};
     return nullptr;
 }

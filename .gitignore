@@ -22,9 +22,10 @@ romfs-lite/
 *.t3x.h
 
 # Tools
-tools/converters/**/__pycache__/
-tools/converters/**/bin/
-tools/converters/**/obj/
+ffmpeg.exe
+tools/NitasStudio/
+tools/SnakyMF/
+tools/SnakyVLC/
 
 # Editor
 .vscode/
@@ -37,5 +38,3 @@ tools/converters/**/obj/
 .DS_Store
 Thumbs.db
 Desktop.ini
-
-ffmpeg.exe

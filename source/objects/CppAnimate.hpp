@@ -51,7 +51,7 @@ public:
                  const std::vector<int>& indices = {});
 
     // Playback
-    void play(const std::string& name, bool forceRestart = false, int startFrame = 0);
+    void play(const std::string& name, bool forceRestart = false, int startFrame = 0, bool reversed = false);
     void setLoop(const std::string& name, bool loop);
     void stop();
     void pause();
@@ -145,6 +145,7 @@ private:
     int curFrameIdx        = 0;  // index into curAnimData->frameIndices
     float frameTimer       = 0.0f;
     bool paused            = false;
+    bool reversed          = false;
 
     const Frame* currentFrame() const;
 

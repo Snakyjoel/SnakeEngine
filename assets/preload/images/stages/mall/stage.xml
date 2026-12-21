@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+Created with Heroic Packer v0.1.7 https://heroicpacker.heroeyad.dev/
+-->
+<TextureAtlas imagePath="stage.png" width="906" height="1010" spritePadding="2" borderPadding="1" scale="0.23">
+	<SubTexture name="bgEscalator" x="1" y="789" width="749" height="220" frameX="-105" frameY="-101" frameWidth="851" frameHeight="408"/>
+	<SubTexture name="bgWalls" x="379" y="1" width="412" height="714" rotated="true" frameX="0" frameY="-7" frameWidth="713" frameHeight="423"/>
+	<SubTexture name="christmasTree" x="752" y="762" width="153" height="235" frameX="0" frameY="0" frameWidth="152" frameHeight="234"/>
+	<SubTexture name="christmasWall" x="1" y="1" width="376" height="786" rotated="true" frameX="-18" frameY="-10" frameWidth="822" frameHeight="385"/>
+	<SubTexture name="fgSnow" x="793" y="1" width="58" height="759" rotated="true" frameX="0" frameY="0" frameWidth="759" frameHeight="58"/>
+</TextureAtlas>

@@ -96,8 +96,8 @@ void StoryMenuState::init() {
     cachedWeekDisplayNames.clear();
     cachedWeekLocked.clear();
     for (const auto& wName : selectableWeeks) {
-        std::string dn = WeekData::weeksLoaded[wName].storyName;
-        if (dn.empty()) dn = WeekData::weeksLoaded[wName].weekName;
+        std::string dn = WeekData::weeksLoaded[wName].weekName;
+        if (dn.empty()) dn = WeekData::weeksLoaded[wName].storyName;
         for (char& c : dn) c = (char)toupper((unsigned char)c);
         cachedWeekDisplayNames.push_back(dn);
         cachedWeekLocked.push_back(weekIsLocked(wName));
@@ -208,7 +208,10 @@ void StoryMenuState::init() {
     threadRunning = true;
     s32 prio;
     svcGetThreadPriority(&prio, CUR_THREAD_HANDLE);
-    loadThread = threadCreate(threadMain, this, 32 * 1024, prio + 1, -2, false);
+    loadThread = threadCreate(threadMain, this, 32 * 1024, prio + 1, 1, false);
+    if (!loadThread) {
+        loadThread = threadCreate(threadMain, this, 32 * 1024, prio + 1, -2, false);
+    }
 
     triggerWindowLoad();
     triggerDiffLoad();
@@ -281,23 +284,23 @@ void StoryMenuState::update(float dt) {
         std::vector<LoadedResult> local;
         LightLock_Lock(&loadLock);
         if (!resultQueue.empty()) {
-            int takeCount = std::min((int)resultQueue.size(), 2);
+            int takeCount = std::min((int)resultQueue.size(), 1);
             local.assign(resultQueue.begin(), resultQueue.begin() + takeCount);
             resultQueue.erase(resultQueue.begin(), resultQueue.begin() + takeCount);
         }
         LightLock_Unlock(&loadLock);
 
         for (auto& res : local) {
-            C2D_SpriteSheet s = nullptr;
-            if (!res.resolvedPath.empty()) {
-                s = Paths_loadSpriteSheet(res.resolvedPath.c_str());
-            }
+            C2D_SpriteSheet s = Paths_uploadTextureAsync(res.payload);
 
             if (res.type == AsyncLoadRequest::WEEK_BANNER) {
                 // Free any old sheet at this slot
                 auto it = weekSheets.find(res.weekIndex);
                 if (it != weekSheets.end() && it->second) Paths_freeSpriteSheet(it->second);
                 weekSheets[res.weekIndex] = s;
+                if (res.weekIndex >= 0 && res.weekIndex < (int)selectableWeeks.size()) {
+                    bannerExistsCache[selectableWeeks[res.weekIndex]] = (s != nullptr);
+                }
                 if (s) {
                     C2D_Image img = C2D_SpriteSheetGetImage(s, 0);
                     if (img.tex) C3D_TexSetFilter(img.tex, GPU_LINEAR, GPU_LINEAR);
@@ -312,6 +315,7 @@ void StoryMenuState::update(float dt) {
             } else if (res.type == AsyncLoadRequest::DIFFICULTY) {
                 if (activeDiffSheet) Paths_freeSpriteSheet(activeDiffSheet);
                 activeDiffSheet = s;
+                activeDiffPathExists = (s != nullptr) || (getBaseDiffFrame(activeDiffName) != nullptr);
                 if (s) {
                     C2D_Image img = C2D_SpriteSheetGetImage(s, 0);
                     if (img.tex) C3D_TexSetFilter(img.tex, GPU_LINEAR, GPU_LINEAR);
@@ -328,14 +332,28 @@ void StoryMenuState::update(float dt) {
         activeDiffName = ""; // Force reload difficulty graphic if week/mod changed
         updateSongList();
         updateHeaderInfo();
-        triggerWindowLoad();
+        asyncDebounceTimer = 0.10f;
+        asyncWindowPending = true;
+        asyncDiffPending   = true;
     }
     if (diffChanged) {
         lastDiffCheck = curDifficulty;
         updateHeaderInfo();
+        asyncDebounceTimer = 0.10f;
+        asyncDiffPending   = true;
     }
-    if (selectionChanged || diffChanged) {
-        triggerDiffLoad();
+    if (asyncWindowPending || asyncDiffPending) {
+        asyncDebounceTimer -= dt;
+        if (asyncDebounceTimer <= 0.0f) {
+            if (asyncWindowPending) {
+                asyncWindowPending = false;
+                triggerWindowLoad();
+            }
+            if (asyncDiffPending) {
+                asyncDiffPending = false;
+                triggerDiffLoad();
+            }
+        }
     }
 
     // Confirm animation update
@@ -651,7 +669,16 @@ void StoryMenuState::draw(C3D_RenderTarget* top, C3D_RenderTarget* bottom) {
                     if (selectedWeek && isSelected && !flickerVisible) continue;
 
                     C2D_Image img = getWeekImage(selectableWeeks[i]);
-                    const Frame* baseLf = (!img.tex) ? getBaseLevelFrame(selectableWeeks[i]) : nullptr;
+                    const Frame* baseLf = nullptr;
+                    if (!img.tex) {
+                        std::string bName = selectableWeeks[i];
+                        if (WeekData::weeksLoaded.find(selectableWeeks[i]) != WeekData::weeksLoaded.end()) {
+                            const auto& wd = WeekData::weeksLoaded[selectableWeeks[i]];
+                            if (!wd.weekName.empty()) bName = wd.weekName;
+                        }
+                        baseLf = getBaseLevelFrame(bName);
+                        if (!baseLf) baseLf = getBaseLevelFrame(selectableWeeks[i]);
+                    }
 
                     if (img.tex) {
                         constexpr float targetH = 32.0f;
@@ -826,7 +853,7 @@ void StoryMenuState::updateHeaderInfo() {
     const std::string& weekName = selectableWeeks[curSelected];
     const WeekData& data = WeekData::weeksLoaded[weekName];
 
-    cachedStoryName = data.storyName.empty() ? data.weekName : data.storyName;
+    cachedStoryName = data.storyName.empty() ? (data.weekName.empty() ? data.fileName : data.weekName) : data.storyName;
     for (char& c : cachedStoryName) c = (char)toupper((unsigned char)c);
 
     std::string diffStr = (!curWeekDiffs.empty() && curDifficulty >= 0 && curDifficulty < (int)curWeekDiffs.size()) ? curWeekDiffs[curDifficulty] : "Normal";
@@ -863,6 +890,7 @@ void StoryMenuState::exitState() {
     }
 
     LightLock_Lock(&loadLock);
+    for (auto& r : resultQueue) Paths_freeAsyncPayload(r.payload);
     resultQueue.clear();
     requestQueue.clear();
     pendingWeekIndices.clear();
@@ -956,13 +984,64 @@ void StoryMenuState::threadMain(void* arg) {
         state->requestQueue.pop_front();
         LightLock_Unlock(&state->loadLock);
 
+        std::string resolved = req.resolvedPath;
+        if (resolved.empty() && !req.keyName.empty()) {
+            std::string cacheKey = std::to_string((int)req.type) + ":" + req.modFolder + ":" + req.keyName + ":" + req.altKeyName;
+            auto cit = state->resolvedPathCache.find(cacheKey);
+            if (cit != state->resolvedPathCache.end()) {
+                resolved = cit->second;
+            } else {
+                const char* dirPrefix = (req.type == AsyncLoadRequest::BACKGROUND) ? "menubackgrounds/"
+                                      : (req.type == AsyncLoadRequest::DIFFICULTY) ? "menudifficulties/"
+                                      : "storymenu/";
+                auto tryResolveKey = [&](const std::string& k) -> std::string {
+                    if (k.empty()) return "";
+                    if (!req.modFolder.empty()) {
+                        std::string base = ModHandler::getWorkingBase();
+                        if (base.empty()) {
+                            #ifdef _3DS
+                            base = "sdmc:/SnakeEngine/";
+                            #else
+                            base = "SnakeEngine/";
+                            #endif
+                        }
+                        if (!base.empty() && base.back() != '/') base += "/";
+                        const char* exts[3] = { ".t3x", ".rawtex", ".png" };
+                        for (const char* ext : exts) {
+                            std::string mp = base + req.modFolder + "/images/" + dirPrefix + k + ext;
+                            if (Paths::fileExists(mp)) return mp;
+                        }
+                    }
+                    std::string p = Paths::image(std::string(dirPrefix) + k);
+                    if (Paths::fileExists(p)) return p;
+                    return "";
+                };
+
+                resolved = tryResolveKey(req.keyName);
+                if (resolved.empty() && !req.altKeyName.empty()) {
+                    resolved = tryResolveKey(req.altKeyName);
+                }
+                if (resolved.empty() && req.allowBaseFallback && !req.fallbackKeyName.empty()) {
+                    resolved = tryResolveKey(req.fallbackKeyName);
+                }
+                state->resolvedPathCache[cacheKey] = resolved;
+            }
+        }
+
         LoadedResult result;
         result.type         = req.type;
         result.weekIndex    = req.weekIndex;
-        result.resolvedPath = req.resolvedPath;
+        result.resolvedPath = resolved;
+        if (!resolved.empty()) {
+            Paths_decodeTextureAsync(resolved.c_str(), result.payload);
+        }
 
         LightLock_Lock(&state->loadLock);
-        state->resultQueue.push_back(result);
+        if (state->threadRunning) {
+            state->resultQueue.push_back(result);
+        } else {
+            Paths_freeAsyncPayload(result.payload);
+        }
         if (req.type == AsyncLoadRequest::WEEK_BANNER)
             state->pendingWeekIndices.erase(req.weekIndex);
         LightLock_Unlock(&state->loadLock);
@@ -1024,25 +1103,21 @@ void StoryMenuState::triggerWindowLoad() {
             activeBgName = bgName;
             if (activeBgSheet) { Paths_freeSpriteSheet(activeBgSheet); activeBgSheet = nullptr; }
             if (!bgName.empty()) {
-                ModHandler::get().currentModFolder = modFolder;
-                std::string p = Paths::image("menubackgrounds/" + bgName);
-                if (!Paths::fileExists(p) && !getBaseBannerFrame(bgName)) p = Paths::image("menubackgrounds/placeholder");
-                ModHandler::get().currentModFolder = "";
-
-                if (Paths::fileExists(p)) {
-                    AsyncLoadRequest req;
-                    req.type         = AsyncLoadRequest::BACKGROUND;
-                    req.resolvedPath = p;
-                    // Cancel previous bg request and push new one at front (high priority)
-                    LightLock_Lock(&loadLock);
-                    requestQueue.erase(
-                        std::remove_if(requestQueue.begin(), requestQueue.end(),
-                            [](const AsyncLoadRequest& r){ return r.type == AsyncLoadRequest::BACKGROUND; }),
-                        requestQueue.end());
-                    requestQueue.push_front(req);
-                    LightLock_Unlock(&loadLock);
-                    queued = true;
-                }
+                AsyncLoadRequest req;
+                req.type              = AsyncLoadRequest::BACKGROUND;
+                req.modFolder         = modFolder;
+                req.keyName           = bgName;
+                req.fallbackKeyName   = "placeholder";
+                req.allowBaseFallback = (getBaseBannerFrame(bgName) == nullptr);
+                // Cancel previous bg request and push new one at front (high priority)
+                LightLock_Lock(&loadLock);
+                requestQueue.erase(
+                    std::remove_if(requestQueue.begin(), requestQueue.end(),
+                        [](const AsyncLoadRequest& r){ return r.type == AsyncLoadRequest::BACKGROUND; }),
+                    requestQueue.end());
+                requestQueue.push_front(req);
+                LightLock_Unlock(&loadLock);
+                queued = true;
             }
         }
     }
@@ -1060,19 +1135,18 @@ void StoryMenuState::triggerWindowLoad() {
         if (weekSheets.count(idx) || pendingWeekIndices.count(idx)) continue;
         const std::string& weekName = selectableWeeks[idx];
         WeekData& wd = WeekData::weeksLoaded[weekName];
-        ModHandler::get().currentModFolder = wd.isMod ? wd.modFolder : "";
-        std::string p = Paths::image("storymenu/" + weekName);
-        if (!Paths::fileExists(p) && !getBaseLevelFrame(weekName)) p = Paths::image("storymenu/placeholder");
-        ModHandler::get().currentModFolder = "";
-        if (Paths::fileExists(p)) {
-            AsyncLoadRequest req;
-            req.type         = AsyncLoadRequest::WEEK_BANNER;
-            req.weekIndex    = idx;
-            req.resolvedPath = p;
-            requestQueue.push_back(req);
-            pendingWeekIndices.insert(idx);
-            queued = true;
-        }
+        std::string bannerName = wd.weekName.empty() ? weekName : wd.weekName;
+        AsyncLoadRequest req;
+        req.type              = AsyncLoadRequest::WEEK_BANNER;
+        req.weekIndex         = idx;
+        req.modFolder         = wd.isMod ? wd.modFolder : "";
+        req.keyName           = bannerName;
+        req.altKeyName        = wd.weekName.empty() ? "" : weekName;
+        req.fallbackKeyName   = "placeholder";
+        req.allowBaseFallback = (!getBaseLevelFrame(bannerName) && !getBaseLevelFrame(weekName));
+        requestQueue.push_back(req);
+        pendingWeekIndices.insert(idx);
+        queued = true;
     }
     LightLock_Unlock(&loadLock);
 
@@ -1110,21 +1184,20 @@ void StoryMenuState::triggerDiffLoad() {
     if (activeDiffSheet) { Paths_freeSpriteSheet(activeDiffSheet); activeDiffSheet = nullptr; }
 
     int n = (int)selectableWeeks.size();
+    std::string modFolder = "";
     if (n > 0 && curSelected >= 0 && curSelected < n) {
         WeekData& wd = WeekData::weeksLoaded[selectableWeeks[curSelected]];
-        ModHandler::get().currentModFolder = wd.isMod ? wd.modFolder : "";
+        modFolder = wd.isMod ? wd.modFolder : "";
     }
-    std::string p = Paths::image("menudifficulties/" + lower);
-    if (!Paths::fileExists(p)) p = Paths::image("menudifficulties/" + diffStr);
-    if (!Paths::fileExists(p) && !getBaseDiffFrame(lower)) p = Paths::image("menudifficulties/placeholder");
-    if (!Paths::fileExists(p)) p.clear();
-
-    activeDiffPathExists = !p.empty() || (getBaseDiffFrame(lower) != nullptr);
-    ModHandler::get().currentModFolder = "";
+    activeDiffPathExists = true;
 
     AsyncLoadRequest req;
-    req.type         = AsyncLoadRequest::DIFFICULTY;
-    req.resolvedPath = p;
+    req.type              = AsyncLoadRequest::DIFFICULTY;
+    req.modFolder         = modFolder;
+    req.keyName           = lower;
+    req.altKeyName        = diffStr;
+    req.fallbackKeyName   = "placeholder";
+    req.allowBaseFallback = (getBaseDiffFrame(lower) == nullptr);
     // Cancel previous diff request, push at front
     LightLock_Lock(&loadLock);
     requestQueue.erase(
@@ -1139,21 +1212,5 @@ void StoryMenuState::triggerDiffLoad() {
 bool StoryMenuState::weekBannerFileExists(const std::string& weekName) {
     auto it = bannerExistsCache.find(weekName);
     if (it != bannerExistsCache.end()) return it->second;
-
-    bool exists = false;
-    if (WeekData::weeksLoaded.find(weekName) != WeekData::weeksLoaded.end()) {
-        WeekData& wd = WeekData::weeksLoaded[weekName];
-        std::string prevMod = ModHandler::get().currentModFolder;
-        ModHandler::get().currentModFolder = wd.isMod ? wd.modFolder : "";
-        std::string p = Paths::image("storymenu/" + weekName);
-        if (!Paths::fileExists(p) && getBaseLevelFrame(weekName)) {
-            exists = true;
-        } else {
-            if (!Paths::fileExists(p)) p = Paths::image("storymenu/placeholder");
-            exists = Paths::fileExists(p);
-        }
-        ModHandler::get().currentModFolder = prevMod;
-    }
-    bannerExistsCache[weekName] = exists;
-    return exists;
+    return true;
 }

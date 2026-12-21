@@ -20,6 +20,7 @@ struct SectionMetadata {
     float endTime;
     bool mustHitSection;
     bool gfSection;
+    bool altAnim;
 };
 
 struct SongData {

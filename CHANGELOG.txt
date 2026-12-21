@@ -1,3 +1,21 @@
+3.9.11
+- You can now use spritemaps on stages and scripts
+- An unnecessary multiplication was removed when scaling characters using spritemaps
+- Snaky codec was improved one more time
+- Base game videos quality was improved
+- Added mp4 support
+- The loading of mod assets in the menus has been improved (by adding an initial loading screen)
+- Removed stutters that could occur in the menus (like freeplay)
+- Added winning icons support in gameplay
+- Improved how character health icons are cropped and scaled in both Freeplay and PlayState (supporting any icon size)
+- Several inconsistencies regarding the rules for character animations were corrected
+- Made some progress on fixing stages and characters of the base game
+- And idk, i sometimes forgot to add things to this changelog lmao
+
+3.9.10 (Mini Update)
+- Stages based exclusively on JSON were added
+- A log message no longer appears when an unsupported function is used
+
 3.9.10
 - The synchronization of the music with the game was improved
 - Freeplay can now resume searching for icons in the "/icons" folder

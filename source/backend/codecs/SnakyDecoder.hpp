@@ -1,10 +1,13 @@
 #pragma once
 
 #include "AdpcmDecoder.hpp"
+#include "Mp4Demuxer.hpp"
+#include "JpegYuvDecoder.hpp"
 #include <citro2d.h>
 #include <citro3d.h>
 #include <3ds.h>
 #include <zlib.h>
+#include <tremor/ivorbiscodec.h>
 #include <string>
 #include <vector>
 #include <stdio.h>
@@ -27,6 +30,7 @@ public:
     // Frame consumption
     bool getNextFrame(uint16_t** outBuffer, int& outFrameId, int& outRingSlot);
     void releaseFrame(int slotIndex);
+    bool convertYUV420ToRGB565Tex(const uint8_t* yuvBuf, C3D_Tex* dstTex);
 
     // Audio & sync
     float getAudioMasterTime(float fallbackTimer);
@@ -45,7 +49,13 @@ public:
     bool hasAudioTrack() const { return hasAudio; }
     int getAvailableFrames() const { return ringCount; }
     size_t getLinearMemoryUsed() const {
-        return isOpen() ? (RING_SIZE * PADDED_WIDTH * PADDED_HEIGHT * 2) : 0;
+        if (!isOpen()) return 0;
+        if (format == 3) {
+            size_t yuvBytes = (size_t)width * height + ((size_t)(width / 2) * (height / 2)) * 2;
+            return RING_SIZE * yuvBytes;
+        }
+        size_t bpp = (format == 2) ? 3 : 2;
+        return RING_SIZE * PADDED_WIDTH * PADDED_HEIGHT * bpp;
     }
     size_t getHeapMemoryUsed() const {
         return isOpen() ? (compressedBuf.capacity() + uncompressedBuf.capacity()) : 0;
@@ -66,7 +76,21 @@ private:
     uint8_t channels = 1;
     uint8_t audioFormat = 0;
     bool isZlib = false;
+    bool isBlockCodec = false;
+    bool isMp4 = false;
     bool hasAudio = false;
+    bool y2rInitialized = false;
+    Handle y2rEndEvent = 0;
+    Mp4Demuxer mp4Demuxer;
+    bool vorbisInitialized = false;
+    vorbis_info vInfo;
+    vorbis_comment vComment;
+    vorbis_dsp_state vDsp;
+    vorbis_block vBlock;
+    uint32_t mp4AudioIdx = 0;
+    uint64_t mp4AudioSamplesDecoded = 0;
+    int64_t mp4PacketSeq = 0;
+    std::vector<uint8_t> mp4AudioPktBuf;
 
     // Ring buffer (512x256 pitch linear buffers)
     uint16_t* decodeBuf[RING_SIZE];
@@ -103,6 +127,8 @@ private:
 
     void readHeader();
     void decodeChunk();
+    bool initMp4VorbisAudio();
+    void feedMp4AudioUpToFrame(int frameIdx);
 
     static void threadMain(void* arg);
 };

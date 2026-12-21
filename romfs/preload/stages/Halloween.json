@@ -1,25 +1,100 @@
 {
-    "defaultZoom": 0.9,
-    "camera_speed": 1,
     "boyfriend": [
-        -366,
-        -279
+        -93,
+        11
     ],
     "boyfriend_camera": [
         -228,
         -321
     ],
+    "camera_boyfriend": [
+        52,
+        9
+    ],
+    "camera_girlfriend": [
+        -267,
+        -79
+    ],
+    "camera_opponent": [
+        0,
+        0
+    ],
+    "camera_speed": 1.0,
+    "defaultZoom": 0.75,
     "girlfriend": [
-        -687,
-        -508
+        1230,
+        485
     ],
     "girlfriend_camera": [
         -267,
         -79
     ],
+    "hide_boyfriend": false,
+    "hide_girlfriend": false,
+    "hide_opponent": false,
+    "isPixelStage": false,
+    "objects": [
+        {
+            "alpha": 1.0,
+            "angle": 0.0,
+            "animations": [
+                {
+                    "anim": "idle",
+                    "fps": 24,
+                    "indices": [],
+                    "loop": false,
+                    "name": "static",
+                    "offsets": [
+                        0,
+                        0
+                    ]
+                },
+                {
+                    "anim": "light",
+                    "fps": 24,
+                    "indices": [],
+                    "loop": false,
+                    "name": "thunder",
+                    "offsets": [
+                        0,
+                        0
+                    ]
+                }
+            ],
+            "antialiasing": true,
+            "color": "FFFFFF",
+            "danceEvery": 0,
+            "filters": 3,
+            "firstAnimation": "idle",
+            "flipX": false,
+            "flipY": false,
+            "image": "stages/halloween",
+            "name": "bg",
+            "scale": [
+                4.409999847412109,
+                4.409999847412109
+            ],
+            "scroll": [
+                1.0,
+                1.0
+            ],
+            "type": "animatedSprite",
+            "x": -961.265625,
+            "y": -1338.8853759765625
+        },
+        {
+            "type": "gf"
+        },
+        {
+            "type": "dad"
+        },
+        {
+            "type": "boyfriend"
+        }
+    ],
     "opponent": [
-        -1029,
-        -371
+        842,
+        469
     ],
     "opponent_camera": [
         292,

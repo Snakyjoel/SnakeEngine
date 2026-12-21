@@ -8,6 +8,8 @@ public:
     // Creates a matching Tex3DS_SubTexture with UV coordinates [0..w/pw, 1..(1 - h/ph)].
     // Returns true on success, false on failure.
     // Caller owns the allocated *outTex and *outSubtex.
+    static bool decodePngSwizzled(const std::string& path, void*& outSwizzled, size_t& outSize,
+                                  u16& outPw, u16& outPh, u16& outOrigW, u16& outOrigH);
     static bool loadPng(const std::string& path, C3D_Tex** outTex, Tex3DS_SubTexture** outSubtex);
 
     // Resolves an image path by trying:

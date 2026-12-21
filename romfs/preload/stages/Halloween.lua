@@ -1,14 +1,3 @@
-function onCreate()
-	makeAnimatedLuaSprite('bg', 'stages/halloween/halloween_bg', -650, -550);
-	addAnimationByPrefix('bg', 'idle', 'halloweem bg', 1, true);
-	addAnimationByPrefix('bg', 'light', 'halloweem bg lightning strike', 8, false);
-	objectPlayAnimation('bg', 'idle', false);
-	setScrollFactor('bg', 1, 1);
-	scaleObject('bg', 6.8, 6.8);
-
-	addLuaSprite('bg', false);
-end
-
 local strikeDuration = 0
 
 function onUpdate(elapsed)
@@ -22,8 +11,8 @@ end
 
 function bgLight()
 	objectPlayAnimation('bg', 'light', true)
-	playAnimFES('gf', 'shared/images/characters/extraAnims/gf_scared', 'GF FEAR', 8, false, -2, -5)
-	playAnimFES('boyfriend', 'shared/images/characters/extraAnims/bf_scared', 'BF idle shaking', 8, false, 0, 0)
+	playAnim('gf', 'scared', true)
+	playAnim('boyfriend', 'scared', true)
 	strikeDuration = 1.0
 end
 

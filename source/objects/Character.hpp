@@ -114,7 +114,7 @@ public:
     void saveToPsychJson(const std::string& path);
     void instantiateFromData(CharacterData* data);
     
-    void playAnim(const std::string& animName, bool forced = false);
+    void playAnim(const std::string& animName, bool forced = false, bool reversed = false, int startFrame = 0);
     void playAnimFES(const std::string& path, const std::string& animName, int fps, bool loop, float x, float y);
     void dance(bool forced = false);
     void update(float dt);
@@ -123,6 +123,27 @@ public:
     bool hasAnimation(const std::string& animName);
     void setAntialiasing(bool antialiased);
     void setAnimLoop(const std::string& animName, bool loop);
+
+    std::string getCurrentFrameName() const {
+        if (currentAnimData && !currentAnimData->indices.empty()) {
+            int af = curFrame;
+            if (af < 0) af = 0;
+            if (af >= (int)currentAnimData->indices.size()) af = (int)currentAnimData->indices.size() - 1;
+            int idx = currentAnimData->indices[af];
+            if (idx >= 0 && idx < (int)frames.size()) return frames[idx].name;
+        }
+        return "";
+    }
+    float getCurrentOffsetX() const {
+        if (currentAnimData) return currentAnimData->offsetX;
+        auto it = animations.find(curAnim);
+        return (it != animations.end()) ? it->second.offsetX : 0.0f;
+    }
+    float getCurrentOffsetY() const {
+        if (currentAnimData) return currentAnimData->offsetY;
+        auto it = animations.find(curAnim);
+        return (it != animations.end()) ? it->second.offsetY : 0.0f;
+    }
 
     float charScale = 1.0f;
     float charScaleX = 1.0f;
@@ -145,9 +166,20 @@ public:
     float depth3D = 0.0f;
 
     float holdTimer = 0.0f;
+    float heyTimer = 0.0f;
     float singDuration = 4.0f; // Steps in conductor
     int danceEveryNumBeats = 2;
     bool skipIdle = false;
+    bool skipDance = false;
+    bool stunned = false;
+
+    int getCurFrame() const { return isSpritemap ? spritemapAnim.smLogicalFrame : curFrame; }
+    int getCurAnimNumFrames() const { return isSpritemap ? spritemapAnim.smTotalFrames : (currentAnimData ? (int)currentAnimData->indices.size() : 0); }
+    bool isCurAnimLooped() const {
+        if (currentAnimData) return currentAnimData->loop;
+        auto it = animations.find(curAnim);
+        return (it != animations.end()) ? it->second.loop : false;
+    }
 
     std::string curAnim = "";
     std::string healthIcon = "face";  // Icon name
@@ -176,6 +208,7 @@ private:
     
     int curFrame = 0;
     float frameTimer = 0.0f;
+    bool animReversed = false;
     Animation* currentAnimData = nullptr;
 
     // External Anim Support

@@ -16,8 +16,10 @@
 struct HealthIconData {
     C2D_SpriteSheet sheet = nullptr;  // kept alive so tex/UV stay valid
     C3D_Tex tex;
-    Tex3DS_SubTexture normalSub; // left  half (0..63)  — normal
-    Tex3DS_SubTexture losingSub; // right half (64..127) — losing
+    Tex3DS_SubTexture normalSub;  // frame 0
+    Tex3DS_SubTexture losingSub;  // frame 1
+    Tex3DS_SubTexture winningSub; // frame 2, only valid when hasWinning
+    bool hasWinning = false;
     bool loaded = false;
     void* vramData = nullptr;
     std::string iconName = "";
@@ -100,6 +102,7 @@ class PlayState : public MusicBeatState {
     friend class MemoryDebugState;
 public:
     static PlayState* instance; // Quick global access for Lua logic
+    Stage* getCurrentStage() const { return currentStage; }
     static int blueBalls;
     InGameVideoPlayer* inGameVideo = nullptr;
     void startVideo(const std::string& name, bool inFrontOfHUD = true, bool loop = false);
@@ -410,6 +413,12 @@ public:
 
 
     void drawLuaSpritesForCamera(const std::string& camera, bool front, float shakeX, float shakeY);
+    void drawSingleLuaSprite(StageSprite& ls, int camType, float camDepth3D, float shakeX, float shakeY);
+    int gfGroupOrder = 100;
+    int dadGroupOrder = 200;
+    int bfGroupOrder = 300;
+    bool hasCustomCamGameOrder = false;
+    int gfSpeed = 1;
     float getLaneX(int lane, bool isPlayer);
 
     float receptorY;
@@ -481,7 +490,7 @@ private:
     void drawHUD(float shakeX = 0, float shakeY = 0);
     void drawNotes(float shakeX = 0, float shakeY = 0);
     void drawRating(float shakeX = 0, float shakeY = 0);
-    void moveChar(int lane, Character* c);
+    void moveChar(int lane, Character* c, bool altAnim = false);
     void focusCamera(bool isPlayer);
     void drawHitboxOverlay();
     void drawLuaTextsForCamera(const std::string& camera, bool front, float shakeX, float shakeY);

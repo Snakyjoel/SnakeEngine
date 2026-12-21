@@ -34,5 +34,22 @@ public:
 #include <citro2d.h>
 C2D_SpriteSheet Paths_loadSpriteSheet(const char* path);
 void Paths_freeSpriteSheet(C2D_SpriteSheet sheet);
+
+struct AsyncTexPayload {
+    enum Kind { NONE, T3X_MEM, T3X_SHEET, RAW_PIXELS } kind = NONE;
+    C2D_SpriteSheet prebuiltSheet = nullptr;
+    void* buffer = nullptr;
+    size_t size = 0;
+    u16 width = 0;
+    u16 height = 0;
+    u16 origW = 0;
+    u16 origH = 0;
+    GPU_TEXCOLOR format = GPU_RGBA8;
+};
+
+bool Paths_decodeTextureAsync(const char* path, AsyncTexPayload& out);
+C2D_SpriteSheet Paths_uploadTextureAsync(AsyncTexPayload& payload);
+void Paths_freeAsyncPayload(AsyncTexPayload& payload);
+
 #define C2D_SpriteSheetLoad(path) Paths_loadSpriteSheet(path)
 #define C2D_SpriteSheetFree(sheet) Paths_freeSpriteSheet(sheet)

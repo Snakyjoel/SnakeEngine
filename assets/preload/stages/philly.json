@@ -1,25 +1,237 @@
 {
-    "defaultZoom": 0.9,
-    "camera_speed": 1,
     "boyfriend": [
-        650,
-        350
+        672,
+        693
     ],
     "boyfriend_camera": [
         -100,
         50
     ],
+    "camera_boyfriend": [
+        -100,
+        50
+    ],
+    "camera_girlfriend": [
+        0,
+        0
+    ],
+    "camera_opponent": [
+        0,
+        0
+    ],
+    "camera_speed": 1.0,
+    "defaultZoom": 0.8999999761581421,
     "girlfriend": [
-        2050,
-        900
+        1947,
+        1181
     ],
     "girlfriend_camera": [
         0,
         0
     ],
+    "hide_boyfriend": false,
+    "hide_girlfriend": false,
+    "hide_opponent": false,
+    "isPixelStage": false,
+    "objects": [
+        {
+            "alpha": 1.0,
+            "angle": 0.0,
+            "animations": [
+                {
+                    "anim": "sky",
+                    "fps": 1,
+                    "indices": [],
+                    "loop": false,
+                    "name": "sky",
+                    "offsets": [
+                        0,
+                        0
+                    ]
+                }
+            ],
+            "antialiasing": true,
+            "color": "FFFFFF",
+            "danceEvery": 0,
+            "filters": 3,
+            "firstAnimation": "sky",
+            "flipX": false,
+            "flipY": false,
+            "image": "philly/others",
+            "name": "sky",
+            "scale": [
+                3.0,
+                3.0
+            ],
+            "scroll": [
+                0.25,
+                0.25
+            ],
+            "type": "animatedSprite",
+            "x": -250.0,
+            "y": -200.0
+        },
+        {
+            "alpha": 1.0,
+            "angle": 0.0,
+            "animations": [
+                {
+                    "anim": "city",
+                    "fps": 1,
+                    "indices": [],
+                    "loop": false,
+                    "name": "city",
+                    "offsets": [
+                        0,
+                        0
+                    ]
+                }
+            ],
+            "antialiasing": true,
+            "color": "FFFFFF",
+            "danceEvery": 0,
+            "filters": 3,
+            "firstAnimation": "city",
+            "flipX": false,
+            "flipY": false,
+            "image": "philly/back",
+            "name": "city",
+            "scale": [
+                2.5,
+                2.5
+            ],
+            "scroll": [
+                0.5,
+                0.5
+            ],
+            "type": "animatedSprite",
+            "x": -42.4688606262207,
+            "y": -130.38381958007813
+        },
+        {
+            "alpha": 1.0,
+            "angle": 0.0,
+            "animations": [
+                {
+                    "anim": "window",
+                    "fps": 1,
+                    "indices": [],
+                    "loop": false,
+                    "name": "window",
+                    "offsets": [
+                        0,
+                        0
+                    ]
+                }
+            ],
+            "antialiasing": true,
+            "color": "FFFFFF",
+            "danceEvery": 0,
+            "filters": 3,
+            "firstAnimation": "window",
+            "flipX": false,
+            "flipY": false,
+            "image": "philly/back",
+            "name": "window",
+            "scale": [
+                2.5,
+                2.5
+            ],
+            "scroll": [
+                0.5,
+                0.5
+            ],
+            "type": "animatedSprite",
+            "x": -42.0,
+            "y": -130.0
+        },
+        {
+            "alpha": 1.0,
+            "angle": 0.0,
+            "animations": [
+                {
+                    "anim": "behindTrain",
+                    "fps": 1,
+                    "indices": [],
+                    "loop": false,
+                    "name": "behindTrain",
+                    "offsets": [
+                        0,
+                        0
+                    ]
+                }
+            ],
+            "antialiasing": true,
+            "color": "FFFFFF",
+            "danceEvery": 0,
+            "filters": 3,
+            "firstAnimation": "behindTrain",
+            "flipX": false,
+            "flipY": false,
+            "image": "philly/front",
+            "name": "behindTrain",
+            "scale": [
+                1.600000023841858,
+                1.649999976158142
+            ],
+            "scroll": [
+                1.0,
+                1.0
+            ],
+            "type": "animatedSprite",
+            "x": -65.0,
+            "y": -122.5
+        },
+        {
+            "alpha": 1.0,
+            "angle": 0.0,
+            "animations": [
+                {
+                    "anim": "street",
+                    "fps": 1,
+                    "indices": [],
+                    "loop": false,
+                    "name": "street",
+                    "offsets": [
+                        0,
+                        0
+                    ]
+                }
+            ],
+            "antialiasing": true,
+            "color": "FFFFFF",
+            "danceEvery": 0,
+            "filters": 3,
+            "firstAnimation": "street",
+            "flipX": false,
+            "flipY": false,
+            "image": "philly/front",
+            "name": "floor",
+            "scale": [
+                3.0,
+                3.0
+            ],
+            "scroll": [
+                1.0,
+                1.0
+            ],
+            "type": "animatedSprite",
+            "x": 0.0,
+            "y": 120.0
+        },
+        {
+            "type": "gf"
+        },
+        {
+            "type": "dad"
+        },
+        {
+            "type": "boyfriend"
+        }
+    ],
     "opponent": [
-        -800,
-        490
+        1626,
+        1170
     ],
     "opponent_camera": [
         0,

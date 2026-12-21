@@ -144,6 +144,9 @@ PNG_FILES  := $(filter %.png, $(ALL_ASSETS))
 LUA_FILES  := $(filter %.lua, $(ALL_ASSETS))
 TXT_FILES  := $(filter %.txt, $(ALL_ASSETS))
 SNAKY_FILES := $(filter %.snaky, $(ALL_ASSETS))
+SNKS_FILES  := $(filter %.snks, $(ALL_ASSETS))
+MP4_FILES  := $(filter %.mp4, $(ALL_ASSETS))
+MKV_FILES  := $(filter %.mkv, $(ALL_ASSETS))
 RAWTEX_FILES := $(filter %.rawtex, $(ALL_ASSETS))
 
 # Target mappings
@@ -157,6 +160,9 @@ ROMFS_OTFFILES  := $(patsubst $(ROMFS_SOURCE)/%.otf, $(ROMFS_TARGET)/%.bcfnt, $(
 ROMFS_LUAFILES  := $(patsubst $(ROMFS_SOURCE)/%, $(ROMFS_TARGET)/%, $(LUA_FILES))
 ROMFS_TXTFILES  := $(patsubst $(ROMFS_SOURCE)/%, $(ROMFS_TARGET)/%, $(TXT_FILES))
 ROMFS_SNAKYFILES:= $(patsubst $(ROMFS_SOURCE)/%, $(ROMFS_TARGET)/%, $(SNAKY_FILES))
+ROMFS_SNAKYFILES_FROM_SNKS := $(patsubst $(ROMFS_SOURCE)/%.snks, $(ROMFS_TARGET)/%.snaky, $(SNKS_FILES))
+ROMFS_SNAKYFILES_FROM_MP4 := $(patsubst $(ROMFS_SOURCE)/%.mp4, $(ROMFS_TARGET)/%.snaky, $(MP4_FILES))
+ROMFS_SNAKYFILES_FROM_MKV := $(patsubst $(ROMFS_SOURCE)/%.mkv, $(ROMFS_TARGET)/%.snaky, $(MKV_FILES))
 ROMFS_RAWTEXFILES:= $(patsubst $(ROMFS_SOURCE)/%, $(ROMFS_TARGET)/%, $(RAWTEX_FILES))
 
 # Static target names for header flattening (legacy support)
@@ -214,7 +220,7 @@ endif
 
 #---------------------------------------------------------------------------------
 # Export RomFS files to ensure they can be used as dependencies in the recursive make
-export ALL_ROMFS_OUT := $(ROMFS_T3XFILES) $(ROMFS_XMLFILES) $(ROMFS_JSONFILES) $(ROMFS_ADPFILES_FROM_OGG) $(ROMFS_ADPFILES) $(ROMFS_TTFFILES) $(ROMFS_OTFFILES) $(ROMFS_LUAFILES) $(ROMFS_TXTFILES) $(ROMFS_SNAKYFILES) $(ROMFS_RAWTEXFILES)
+export ALL_ROMFS_OUT := $(ROMFS_T3XFILES) $(ROMFS_XMLFILES) $(ROMFS_JSONFILES) $(ROMFS_ADPFILES_FROM_OGG) $(ROMFS_ADPFILES) $(ROMFS_TTFFILES) $(ROMFS_OTFFILES) $(ROMFS_LUAFILES) $(ROMFS_TXTFILES) $(ROMFS_SNAKYFILES_FROM_SNKS) $(ROMFS_SNAKYFILES_FROM_MP4) $(ROMFS_SNAKYFILES_FROM_MKV) $(ROMFS_SNAKYFILES) $(ROMFS_RAWTEXFILES)
 
 all: $(BUILD) $(ROMFS_TARGET) $(ALL_ROMFS_OUT)
 	@python $(TOPDIR)/tools/clean_romfs.py "$(ROMFS_SOURCE)" "$(ROMFS_TARGET)"
@@ -261,10 +267,39 @@ $(ROMFS_TARGET)/%.t3x: $(ROMFS_SOURCE)/%.t3s $(ROMFS_SOURCE)/%.png
 	@mkdir -p $(dir $@)
 	@tex3ds --atlas -i $< -o $@
 
-$(ROMFS_TARGET)/%.adp: $(ROMFS_SOURCE)/%.ogg
+.PHONY: ensure_ffmpeg
+ensure_ffmpeg:
+	@python $(TOPDIR)/tools/ogg2adp.py --ensure-ffmpeg
+
+$(ROMFS_TARGET)/%.adp: $(ROMFS_SOURCE)/%.adps $(ROMFS_SOURCE)/%.ogg | ensure_ffmpeg
+	@echo "Converting Audio $< -> $@"
+	@mkdir -p $(dir $@)
+	@python $(TOPDIR)/tools/ogg2adp.py "$<" "$@"
+
+$(ROMFS_TARGET)/%.adp: $(ROMFS_SOURCE)/%.ogg | ensure_ffmpeg
 	@echo "Converting Audio $< -> $@"
 	@mkdir -p $(dir $@)
 	@python $(TOPDIR)/tools/ogg2adp.py "$<" "$@" 44100
+
+$(ROMFS_TARGET)/%.snaky: $(ROMFS_SOURCE)/%.snks $(ROMFS_SOURCE)/%.mp4 | ensure_ffmpeg
+	@echo "Converting Video $< -> $@"
+	@mkdir -p $(dir $@)
+	@python $(TOPDIR)/tools/vid2snaky.py "$<" "$@"
+
+$(ROMFS_TARGET)/%.snaky: $(ROMFS_SOURCE)/%.snks $(ROMFS_SOURCE)/%.mkv | ensure_ffmpeg
+	@echo "Converting Video $< -> $@"
+	@mkdir -p $(dir $@)
+	@python $(TOPDIR)/tools/vid2snaky.py "$<" "$@"
+
+$(ROMFS_TARGET)/%.snaky: $(ROMFS_SOURCE)/%.mp4 | ensure_ffmpeg
+	@echo "Converting Video $< -> $@ (RGB565 @ 30fps)"
+	@mkdir -p $(dir $@)
+	@python $(TOPDIR)/tools/vid2snaky.py "$<" "$@" 30 rgb565 fit
+
+$(ROMFS_TARGET)/%.snaky: $(ROMFS_SOURCE)/%.mkv | ensure_ffmpeg
+	@echo "Converting Video $< -> $@ (RGB565 @ 30fps)"
+	@mkdir -p $(dir $@)
+	@python $(TOPDIR)/tools/vid2snaky.py "$<" "$@" 30 rgb565 fit
 
 $(ROMFS_TARGET)/%: $(ROMFS_SOURCE)/%
 	@echo "Copying $< -> $@"

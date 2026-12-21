@@ -1,6 +1,4 @@
 {
-    "defaultZoom": 0.8,
-    "camera_speed": 1,
     "boyfriend": [
         2020,
         860
@@ -9,6 +7,20 @@
         0,
         0
     ],
+    "camera_boyfriend": [
+        0,
+        0
+    ],
+    "camera_girlfriend": [
+        0,
+        0
+    ],
+    "camera_opponent": [
+        0,
+        0
+    ],
+    "camera_speed": 1.0,
+    "defaultZoom": 0.800000011920929,
     "girlfriend": [
         1300,
         800
@@ -16,6 +28,315 @@
     "girlfriend_camera": [
         0,
         0
+    ],
+    "hide_boyfriend": false,
+    "hide_girlfriend": false,
+    "hide_opponent": false,
+    "isPixelStage": false,
+    "objects": [
+        {
+            "alpha": 1.0,
+            "angle": 0.0,
+            "antialiasing": true,
+            "color": "FFFFFF",
+            "depth3D": -9.0,
+            "filters": 3,
+            "flipX": false,
+            "flipY": false,
+            "image": "mom/back",
+            "name": "back",
+            "scale": [
+                2.299999952316284,
+                2.299999952316284
+            ],
+            "scroll": [
+                0.10000000149011612,
+                0.10000000149011612
+            ],
+            "type": "sprite",
+            "x": -800.0,
+            "y": -500.0
+        },
+        {
+            "alpha": 1.0,
+            "angle": 0.0,
+            "animations": [
+                {
+                    "anim": "background limo pink",
+                    "fps": 24,
+                    "indices": [],
+                    "loop": true,
+                    "name": "background limo pink",
+                    "offsets": [
+                        0,
+                        0
+                    ]
+                }
+            ],
+            "antialiasing": true,
+            "color": "FFFFFF",
+            "danceEvery": 0,
+            "depth3D": -5.0,
+            "filters": 3,
+            "firstAnimation": "background limo pink",
+            "flipX": false,
+            "flipY": false,
+            "image": "mom/bgLimo",
+            "name": "bgLimo",
+            "scale": [
+                2.299999952316284,
+                2.299999952316284
+            ],
+            "scroll": [
+                0.3499999940395355,
+                0.3499999940395355
+            ],
+            "type": "animatedSprite",
+            "x": -150.0,
+            "y": 250.0
+        },
+        {
+            "alpha": 1.0,
+            "angle": 0.0,
+            "animations": [
+                {
+                    "anim": "bg dancer sketch PINKL",
+                    "fps": 24,
+                    "indices": [],
+                    "loop": false,
+                    "name": "bg dancer sketch PINKL",
+                    "offsets": [
+                        0,
+                        0
+                    ]
+                },
+                {
+                    "anim": "bg dancer sketch PINKR",
+                    "fps": 24,
+                    "indices": [],
+                    "loop": false,
+                    "name": "bg dancer sketch PINKR",
+                    "offsets": [
+                        400,
+                        -10
+                    ]
+                }
+            ],
+            "antialiasing": true,
+            "color": "FFFFFF",
+            "danceEvery": 0,
+            "depth3D": -5.0,
+            "filters": 3,
+            "firstAnimation": "bg dancer sketch PINKL",
+            "flipX": false,
+            "flipY": false,
+            "image": "mom/limoDancer",
+            "name": "limoDancer0",
+            "scale": [
+                1.75,
+                1.75
+            ],
+            "scroll": [
+                0.3499999940395355,
+                0.3499999940395355
+            ],
+            "type": "animatedSprite",
+            "x": -250.0,
+            "y": -175.0
+        },
+        {
+            "alpha": 1.0,
+            "angle": 0.0,
+            "animations": [
+                {
+                    "anim": "bg dancer sketch PINKL",
+                    "fps": 24,
+                    "indices": [],
+                    "loop": false,
+                    "name": "bg dancer sketch PINKL",
+                    "offsets": [
+                        0,
+                        0
+                    ]
+                },
+                {
+                    "anim": "bg dancer sketch PINKR",
+                    "fps": 24,
+                    "indices": [],
+                    "loop": false,
+                    "name": "bg dancer sketch PINKR",
+                    "offsets": [
+                        400,
+                        -10
+                    ]
+                }
+            ],
+            "antialiasing": true,
+            "color": "FFFFFF",
+            "danceEvery": 0,
+            "depth3D": -5.0,
+            "filters": 3,
+            "firstAnimation": "bg dancer sketch PINKL",
+            "flipX": false,
+            "flipY": false,
+            "image": "mom/limoDancer",
+            "name": "limoDancer1",
+            "scale": [
+                1.75,
+                1.75
+            ],
+            "scroll": [
+                0.3499999940395355,
+                0.3499999940395355
+            ],
+            "type": "animatedSprite",
+            "x": 100.0,
+            "y": -175.0
+        },
+        {
+            "alpha": 1.0,
+            "angle": 0.0,
+            "animations": [
+                {
+                    "anim": "bg dancer sketch PINKL",
+                    "fps": 24,
+                    "indices": [],
+                    "loop": false,
+                    "name": "bg dancer sketch PINKL",
+                    "offsets": [
+                        0,
+                        0
+                    ]
+                },
+                {
+                    "anim": "bg dancer sketch PINKR",
+                    "fps": 24,
+                    "indices": [],
+                    "loop": false,
+                    "name": "bg dancer sketch PINKR",
+                    "offsets": [
+                        400,
+                        -10
+                    ]
+                }
+            ],
+            "antialiasing": true,
+            "color": "FFFFFF",
+            "danceEvery": 0,
+            "depth3D": -5.0,
+            "filters": 3,
+            "firstAnimation": "bg dancer sketch PINKL",
+            "flipX": false,
+            "flipY": false,
+            "image": "mom/limoDancer",
+            "name": "limoDancer2",
+            "scale": [
+                1.75,
+                1.75
+            ],
+            "scroll": [
+                0.3499999940395355,
+                0.3499999940395355
+            ],
+            "type": "animatedSprite",
+            "x": 450.0,
+            "y": -175.0
+        },
+        {
+            "alpha": 1.0,
+            "angle": 0.0,
+            "animations": [
+                {
+                    "anim": "bg dancer sketch PINKL",
+                    "fps": 24,
+                    "indices": [],
+                    "loop": false,
+                    "name": "bg dancer sketch PINKL",
+                    "offsets": [
+                        0,
+                        0
+                    ]
+                },
+                {
+                    "anim": "bg dancer sketch PINKR",
+                    "fps": 24,
+                    "indices": [],
+                    "loop": false,
+                    "name": "bg dancer sketch PINKR",
+                    "offsets": [
+                        400,
+                        -10
+                    ]
+                }
+            ],
+            "antialiasing": true,
+            "color": "FFFFFF",
+            "danceEvery": 0,
+            "depth3D": -5.0,
+            "filters": 3,
+            "firstAnimation": "bg dancer sketch PINKL",
+            "flipX": false,
+            "flipY": false,
+            "image": "mom/limoDancer",
+            "name": "limoDancer3",
+            "scale": [
+                1.75,
+                1.75
+            ],
+            "scroll": [
+                0.3499999940395355,
+                0.3499999940395355
+            ],
+            "type": "animatedSprite",
+            "x": 800.0,
+            "y": -175.0
+        },
+        {
+            "type": "gf"
+        },
+        {
+            "alpha": 1.0,
+            "angle": 0.0,
+            "animations": [
+                {
+                    "anim": "Limo stage",
+                    "fps": 24,
+                    "indices": [],
+                    "loop": true,
+                    "name": "Limo stage",
+                    "offsets": [
+                        0,
+                        0
+                    ]
+                }
+            ],
+            "antialiasing": true,
+            "color": "FFFFFF",
+            "danceEvery": 0,
+            "filters": 3,
+            "firstAnimation": "Limo stage",
+            "flipX": false,
+            "flipY": false,
+            "image": "mom/limoDrive",
+            "name": "limoDrive",
+            "scale": [
+                2.299999952316284,
+                2.299999952316284
+            ],
+            "scroll": [
+                1.0,
+                1.0
+            ],
+            "type": "animatedSprite",
+            "x": 0.0,
+            "y": 400.0
+        },
+        {
+            "type": "dad"
+        },
+        {
+            "type": "boyfriend"
+        }
     ],
     "opponent": [
         1720,

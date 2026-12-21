@@ -10,8 +10,12 @@
 #include "Highscores.hpp"
 #include "Achievements.hpp"
 #include "backend/AsyncAssetManager.hpp"
+#include "backend/ModHandler.hpp"
+#include "backend/WeekData.hpp"
+#include "backend/savedata/OptionManager.hpp"
 #include "backend/UpdateChecker.hpp"
 #include "states/TitleState.hpp"
+#include "states/InitState.hpp"
 #include "states/egg/EggDialogueState.hpp"
 #include "states/PlayState.hpp"
 
@@ -74,8 +78,8 @@ int main(int argc, char* argv[]) {
     APT_CheckNew3DS(&isNew3DS);
     if (isNew3DS) {
         osSetSpeedupEnable(true); // N3DS 804MHz
-        APT_SetAppCpuTimeLimit(80); // Enable up to 80% CPU usage on Core 1 (SysCore) for background threads
     }
+    APT_SetAppCpuTimeLimit(80); // max Core 1 time for background threads on both O3DS and N3DS
     
     Result ndspRes = ndspInit();
     if (R_SUCCEEDED(ndspRes)) {
@@ -146,13 +150,8 @@ int main(int argc, char* argv[]) {
 
     AsyncAssetManager::get().init();
 
-    MusicBeatState* currentState = nullptr;
-    if (ClientPrefs::acceptedEgg && !ClientPrefs::acceptedChallenge) {
-        MusicBeatState::skipTransition = true;
-        currentState = new EggDialogueState();
-    } else {
-        currentState = new TitleState();
-    }
+    MusicBeatState::skipTransition = true;
+    MusicBeatState* currentState = new InitState();
     MusicBeatState::currentState = currentState;
     currentState->init();
 

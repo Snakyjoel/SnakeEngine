@@ -33,6 +33,37 @@ std::string ModHandler::currentModFolder = "";
 
 static std::string workingBase = "sdmc:/SnakeEngine/";
 
+static std::string toLowerAscii(std::string s) {
+    for (char& c : s) {
+        if (c == '\\') c = '/';
+        else c = (char)tolower((unsigned char)c);
+    }
+    return s;
+}
+
+static void indexModDirectory(const std::string& dirPath, const std::string& relPrefix,
+                              std::unordered_map<std::string, std::string>& outIndex, int depth = 0) {
+    if (depth > 8) return;
+    DIR* dir = opendir(dirPath.c_str());
+    if (!dir) return;
+    struct dirent* entry;
+    while ((entry = readdir(dir)) != nullptr) {
+        if (entry->d_name[0] == '.') continue;
+        std::string name = entry->d_name;
+        std::string lowerName = toLowerAscii(name);
+        if (depth == 0 && (lowerName == "cache" || lowerName == ".git" || lowerName == "backup")) continue;
+        std::string full = dirPath + "/" + name;
+        std::string rel = relPrefix.empty() ? name : (relPrefix + "/" + name);
+        struct stat st;
+        if (stat(full.c_str(), &st) == 0 && S_ISDIR(st.st_mode)) {
+            indexModDirectory(full, rel, outIndex, depth + 1);
+        } else {
+            outIndex[toLowerAscii(rel)] = rel;
+        }
+    }
+    closedir(dir);
+}
+
 static void checkWorkingBase() {}
 std::string ModHandler::getWorkingBase() { checkWorkingBase(); return workingBase; }
 
@@ -148,6 +179,14 @@ void ModHandler::scanMods() {
 
     printf("\x1b[16;1H[MODS] Found %d mods\x1b[K\n", (int)mods.size());
     loadConfig(); // Apply priority
+
+    for (auto& mod : mods) {
+        if (mod.folder.empty()) continue;
+        std::string modDir = workingBase + mod.folder;
+        mod.indexedFiles.clear();
+        indexModDirectory(modDir, "", mod.indexedFiles);
+        mod.indexBuilt = true;
+    }
 }
 
 void ModHandler::parsePackJson(ModMetadata& mod, const std::string& jsonPath) {
@@ -282,11 +321,23 @@ std::string ModHandler::getModPath(const std::string& relativePath) {
                             relativePath.find("songs/") == 0);
 
         if (!isMetadata && !mod.runsGlobally && mod.folder != currentModFolder) continue;
-        
+
+        if (mod.indexBuilt) {
+            std::string relLower = toLowerAscii(relativePath);
+            auto it = mod.indexedFiles.find(relLower);
+            if (it != mod.indexedFiles.end()) {
+                std::string fullPath = workingBase;
+                if (!mod.folder.empty()) fullPath += mod.folder + "/";
+                fullPath += it->second;
+                return fullPath;
+            }
+            continue;
+        }
+
         std::string fullPath = workingBase;
         if (!mod.folder.empty()) fullPath += mod.folder + "/";
         fullPath += relativePath;
-        
+
         if (fileExists(fullPath)) {
             return fullPath;
         }
@@ -301,7 +352,13 @@ std::string ModHandler::getModFolderOfFile(const std::string& relativePath) {
     checkWorkingBase();
     for (const auto& mod : mods) {
         if (!mod.active && mod.folder != currentModFolder) continue;
-        
+
+        if (mod.indexBuilt) {
+            std::string relLower = toLowerAscii(relativePath);
+            if (mod.indexedFiles.find(relLower) != mod.indexedFiles.end()) return mod.folder;
+            continue;
+        }
+
         std::string fullPath = workingBase;
         if (!mod.folder.empty()) fullPath += mod.folder + "/";
         fullPath += relativePath;
@@ -430,7 +487,41 @@ std::vector<ModWeek> ModHandler::getWeeksFromMod(const std::string& folder) {
     return weeks;
 }
 
+bool ModHandler::tryResolveIndexedModPath(const std::string& path, std::string& outResolved, bool& outExists) {
+#ifdef _3DS
+    ModLockGuard lock(&modLock);
+#endif
+    if (workingBase.empty() || path.empty()) return false;
+    std::string pathLower = toLowerAscii(path);
+    std::string baseLower = toLowerAscii(workingBase);
+    if (pathLower.find(baseLower) != 0) return false;
+
+    std::string restLower = pathLower.substr(baseLower.size());
+    for (const auto& mod : mods) {
+        if (!mod.indexBuilt || mod.folder.empty()) continue;
+        std::string folderLower = toLowerAscii(mod.folder) + "/";
+        if (restLower.find(folderLower) == 0) {
+            std::string relLower = restLower.substr(folderLower.size());
+            auto it = mod.indexedFiles.find(relLower);
+            if (it != mod.indexedFiles.end()) {
+                outResolved = workingBase + mod.folder + "/" + it->second;
+                outExists = true;
+            } else {
+                outResolved = path;
+                outExists = false;
+            }
+            return true;
+        }
+    }
+    return false;
+}
+
 bool ModHandler::fileExists(const std::string& path) {
+    std::string resolved;
+    bool exists = false;
+    if (tryResolveIndexedModPath(path, resolved, exists)) {
+        return exists;
+    }
     struct stat buffer;
     return (stat(path.c_str(), &buffer) == 0);
 }

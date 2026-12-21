@@ -1,32 +1,309 @@
 {
-	"directory": "week6",
-	"defaultZoom": 1.05,
-	"isPixelStage": true,
-	"stageUI": "pixel",
-	"boyfriend": [
-		1320,
-		830
-	],
-	"girlfriend": [
-		820,
-		640
-	],
-	"opponent": [
-		240,
-		250
-	],
-	"hide_girlfriend": false,
-	"camera_boyfriend": [
-		-500,
-		-110
-	],
-	"camera_opponent": [
-		400,
-		260
-	],
-	"camera_girlfriend": [
-		0,
-		0
-	],
-	"camera_speed": 1
+    "boyfriend": [
+        400,
+        225
+    ],
+    "camera_boyfriend": [
+        -405,
+        -140
+    ],
+    "camera_girlfriend": [
+        0,
+        0
+    ],
+    "camera_opponent": [
+        335,
+        285
+    ],
+    "camera_speed": 1.0,
+    "defaultZoom": 1.0499999523162842,
+    "girlfriend": [
+        -66,
+        37
+    ],
+    "hide_boyfriend": false,
+    "hide_girlfriend": false,
+    "hide_opponent": false,
+    "isPixelStage": true,
+    "objects": [
+        {
+            "alpha": 1.0,
+            "angle": 0.0,
+            "animations": [
+                {
+                    "anim": "sky",
+                    "fps": 0,
+                    "indices": [],
+                    "loop": false,
+                    "name": "weeb-sky",
+                    "offsets": [
+                        0,
+                        0
+                    ]
+                }
+            ],
+            "antialiasing": false,
+            "color": "FFFFFF",
+            "danceEvery": 0,
+            "depth3D": -9.0,
+            "filters": 3,
+            "firstAnimation": "sky",
+            "flipX": false,
+            "flipY": false,
+            "image": "school/school",
+            "name": "sky",
+            "scale": [
+                6.0,
+                6.0
+            ],
+            "scroll": [
+                0.10000000149011612,
+                0.10000000149011612
+            ],
+            "type": "animatedSprite",
+            "x": 0.0,
+            "y": -150.0
+        },
+        {
+            "alpha": 1.0,
+            "angle": 0.0,
+            "animations": [
+                {
+                    "anim": "school",
+                    "fps": 0,
+                    "indices": [],
+                    "loop": false,
+                    "name": "weeb-school",
+                    "offsets": [
+                        0,
+                        0
+                    ]
+                }
+            ],
+            "antialiasing": false,
+            "color": "FFFFFF",
+            "danceEvery": 0,
+            "depth3D": -7.0,
+            "filters": 3,
+            "firstAnimation": "school",
+            "flipX": false,
+            "flipY": false,
+            "image": "school/school",
+            "name": "school",
+            "scale": [
+                6.0,
+                6.0
+            ],
+            "scroll": [
+                0.6000000238418579,
+                0.8999999761581421
+            ],
+            "type": "animatedSprite",
+            "x": -210.5,
+            "y": -23.5
+        },
+        {
+            "alpha": 1.0,
+            "angle": 0.0,
+            "animations": [
+                {
+                    "anim": "street",
+                    "fps": 0,
+                    "indices": [],
+                    "loop": false,
+                    "name": "weeb-street",
+                    "offsets": [
+                        0,
+                        0
+                    ]
+                }
+            ],
+            "antialiasing": false,
+            "color": "FFFFFF",
+            "danceEvery": 0,
+            "filters": 3,
+            "firstAnimation": "street",
+            "flipX": false,
+            "flipY": false,
+            "image": "school/school",
+            "name": "street",
+            "scale": [
+                6.0,
+                6.0
+            ],
+            "scroll": [
+                1.0,
+                1.0
+            ],
+            "type": "animatedSprite",
+            "x": -233.0,
+            "y": 11.0
+        },
+        {
+            "alpha": 1.0,
+            "angle": 0.0,
+            "animations": [
+                {
+                    "anim": "weebTree1Back",
+                    "fps": 0,
+                    "indices": [],
+                    "loop": false,
+                    "name": "weebTree1Back",
+                    "offsets": [
+                        0,
+                        0
+                    ]
+                }
+            ],
+            "antialiasing": false,
+            "color": "FFFFFF",
+            "danceEvery": 0,
+            "depth3D": -6.0,
+            "filters": 2,
+            "firstAnimation": "weebTree1Back",
+            "flipX": false,
+            "flipY": false,
+            "image": "school/school",
+            "name": "weebTree1Back",
+            "scale": [
+                6.0,
+                6.0
+            ],
+            "scroll": [
+                1.0,
+                1.0
+            ],
+            "type": "animatedSprite",
+            "x": -727.0,
+            "y": 70.5
+        },
+        {
+            "alpha": 1.0,
+            "angle": 0.0,
+            "animations": [
+                {
+                    "anim": "weebTree2Back",
+                    "fps": 0,
+                    "indices": [],
+                    "loop": false,
+                    "name": "weebTree2Back",
+                    "offsets": [
+                        0,
+                        0
+                    ]
+                }
+            ],
+            "antialiasing": false,
+            "color": "FFFFFF",
+            "danceEvery": 0,
+            "depth3D": -6.0,
+            "filters": 2,
+            "firstAnimation": "weebTree2Back",
+            "flipX": false,
+            "flipY": false,
+            "image": "school/school",
+            "name": "weebTree2Back",
+            "scale": [
+                6.0,
+                6.0
+            ],
+            "scroll": [
+                1.0,
+                1.0
+            ],
+            "type": "animatedSprite",
+            "x": 716.5,
+            "y": 65.0
+        },
+        {
+            "alpha": 1.0,
+            "angle": 0.0,
+            "animations": [
+                {
+                    "anim": "trees1",
+                    "fps": 5,
+                    "indices": [],
+                    "loop": true,
+                    "name": "weebTrees_",
+                    "offsets": [
+                        0,
+                        0
+                    ]
+                }
+            ],
+            "antialiasing": false,
+            "color": "FFFFFF",
+            "danceEvery": 0,
+            "depth3D": -4.0,
+            "filters": 3,
+            "firstAnimation": "trees1",
+            "flipX": false,
+            "flipY": false,
+            "image": "school/school",
+            "name": "trees1",
+            "scale": [
+                6.0,
+                6.0
+            ],
+            "scroll": [
+                1.0,
+                1.0
+            ],
+            "type": "animatedSprite",
+            "x": -683.5,
+            "y": -209.0
+        },
+        {
+            "alpha": 1.0,
+            "angle": 0.0,
+            "animations": [
+                {
+                    "anim": "trees2",
+                    "fps": 5,
+                    "indices": [],
+                    "loop": true,
+                    "name": "weebTrees_",
+                    "offsets": [
+                        0,
+                        0
+                    ]
+                }
+            ],
+            "antialiasing": false,
+            "color": "FFFFFF",
+            "danceEvery": 0,
+            "depth3D": -4.0,
+            "filters": 3,
+            "firstAnimation": "trees2",
+            "flipX": true,
+            "flipY": false,
+            "image": "school/school",
+            "name": "trees2",
+            "scale": [
+                6.0,
+                6.0
+            ],
+            "scroll": [
+                1.0,
+                1.0
+            ],
+            "type": "animatedSprite",
+            "x": 588.5,
+            "y": -209.0
+        },
+        {
+            "type": "gf"
+        },
+        {
+            "type": "dad"
+        },
+        {
+            "type": "boyfriend"
+        }
+    ],
+    "opponent": [
+        -637,
+        -391
+    ],
+    "stageUI": "pixel"
 }

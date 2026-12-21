@@ -1016,15 +1016,14 @@ void Character::saveToPsychJson(const std::string& path) {
 }
 
 void Character::dance(bool forced) {
-    if (!forced && specialAnim) return;
+    if (!forced && (specialAnim || stunned || skipDance || heyTimer > 0.0f)) return;
     if (!forced && isExternalAnim && !animFinished) return;
     if (isExternalAnim) isExternalAnim = false;
 
     bool isSinging = (curAnim.find("sing") != std::string::npos);
-    bool isMissing = (curAnim.find("miss") != std::string::npos);
     float singThreshold = (Conductor::stepCrochet * 0.0011f) * singDuration;
     
-    if (!forced && (isSinging && !isMissing) && holdTimer < singThreshold) return;
+    if (!forced && isSinging && holdTimer < singThreshold) return;
 
     auto itLeft = animations.find("danceLeft");
     auto itRight = animations.find("danceRight");
@@ -1257,13 +1256,16 @@ void Character::addSpriteSheet(const std::string& t3xPath) {
     }
 }
 
-void Character::playAnim(const std::string& animName, bool forced) {
+void Character::playAnim(const std::string& animName, bool forced, bool reversed, int startFrame) {
     if (isSpritemap) {
         if (!forced && curAnim == animName && !animFinished) return;
         if (spritemapAnim.hasAnim(animName)) {
             specialAnim = false;
+            isExternalAnim = false;
+            heyTimer = 0.0f;
             curAnim = animName;
-            spritemapAnim.play(animName, forced);
+            animReversed = reversed;
+            spritemapAnim.play(animName, forced, startFrame, reversed);
             animFinished = spritemapAnim.animFinished;
 
             if (curCharacterName.rfind("gf-", 0) == 0 || curCharacterName == "gf") {
@@ -1280,9 +1282,22 @@ void Character::playAnim(const std::string& animName, bool forced) {
     if (it != animations.end()) {
         specialAnim = false;
         isExternalAnim = false;
+        heyTimer = 0.0f;
         curAnim = animName;
         currentAnimData = &it->second;
-        curFrame = 0;
+        animReversed = reversed;
+        int totalFrames = (int)currentAnimData->indices.size();
+        if (totalFrames <= 0) {
+            curFrame = 0;
+        } else if (reversed && startFrame <= 0) {
+            curFrame = totalFrames - 1;
+        } else if (startFrame < 0) {
+            curFrame = 0;
+        } else if (startFrame >= totalFrames) {
+            curFrame = totalFrames - 1;
+        } else {
+            curFrame = startFrame;
+        }
         frameTimer = 0.0f;
         animFinished = false;
 
@@ -1348,6 +1363,7 @@ void Character::playAnimFES(const std::string& path, const std::string& animName
     } else {
         curAnim = externalAnimData.name;
         currentAnimData = &externalAnimData;
+        animReversed = false;
         curFrame = 0;
         frameTimer = 0.0f;
         animFinished = false;
@@ -1356,6 +1372,17 @@ void Character::playAnimFES(const std::string& path, const std::string& animName
 
 void Character::update(float dt) {
     if (curAnim.empty()) return;
+
+    if (heyTimer > 0.0f) {
+        heyTimer -= dt;
+        if (heyTimer <= 0.0f) {
+            heyTimer = 0.0f;
+            if (!stunned) {
+                specialAnim = false;
+                dance(true);
+            }
+        }
+    }
 
     bool isSinging = (curAnim.find("sing") != std::string::npos);
     bool isMissing = (curAnim.find("miss") != std::string::npos);
@@ -1375,20 +1402,18 @@ void Character::update(float dt) {
             }
         }
 
-        if (isMissing && animFinished) {
-            dance(true);
-        }
-
         spritemapAnim.update(dt);
         animFinished = spritemapAnim.animFinished;
 
-        if (animFinished && hasAnimation(curAnim + "-loop")) {
-            playAnim(curAnim + "-loop");
-        }
-
-        if (specialAnim && animFinished) {
-            specialAnim = false;
-            dance();
+        if (animFinished) {
+            if (hasAnimation(curAnim + "-loop")) {
+                bool wasSpecial = specialAnim;
+                playAnim(curAnim + "-loop");
+                specialAnim = wasSpecial;
+            } else if (specialAnim && heyTimer <= 0.0f) {
+                specialAnim = false;
+                dance();
+            }
         }
         return;
     }
@@ -1409,37 +1434,43 @@ void Character::update(float dt) {
         }
     }
 
-    if (isMissing && animFinished) {
-        dance(true);
-    }
-
-    if (animFinished) {
-        if (hasAnimation(curAnim + "-loop")) {
-            playAnim(curAnim + "-loop");
-        } else {
-            return;
-        }
-    }
+    if (animFinished) return;
     
+    int totalFrames = (int)currentAnimData->indices.size();
     frameTimer += dt * currentAnimData->fps;
     while (frameTimer >= 1.0f && !animFinished) {
         frameTimer -= 1.0f;
-        curFrame++;
-        if (curFrame >= (int)currentAnimData->indices.size()) {
-            if (currentAnimData->loop) {
-                curFrame = 0;
-            } else { 
-                curFrame = (int)currentAnimData->indices.size() - 1; 
-                animFinished = true; 
-                frameTimer = 0.0f;
+        if (animReversed) {
+            curFrame--;
+            if (curFrame < 0) {
+                if (currentAnimData->loop) {
+                    curFrame = totalFrames - 1;
+                } else {
+                    curFrame = 0;
+                    animFinished = true;
+                    frameTimer = 0.0f;
+                }
+            }
+        } else {
+            curFrame++;
+            if (curFrame >= totalFrames) {
+                if (currentAnimData->loop) {
+                    curFrame = 0;
+                } else { 
+                    curFrame = totalFrames - 1; 
+                    animFinished = true; 
+                    frameTimer = 0.0f;
+                }
             }
         }
     }
 
     if (animFinished) {
         if (hasAnimation(curAnim + "-loop")) {
+            bool wasSpecial = specialAnim;
             playAnim(curAnim + "-loop");
-        } else if (specialAnim && !isExternalAnim) {
+            specialAnim = wasSpecial;
+        } else if (specialAnim && !isExternalAnim && heyTimer <= 0.0f) {
             specialAnim = false;
             dance();
         }
@@ -1447,6 +1478,7 @@ void Character::update(float dt) {
 }
 
 bool Character::hasAnimation(const std::string& animName) {
+    if (isSpritemap) return spritemapAnim.hasAnim(animName);
     return animations.find(animName) != animations.end();
 }
 
@@ -1493,10 +1525,12 @@ void Character::draw(float stageX, float stageY, float depth, float zoom, float 
             tintPtr = &tint;
         }
 
+        spritemapAnim.scaleX = charScaleX;
+        spritemapAnim.scaleY = charScaleY;
         spritemapAnim.flipX = shouldFlip;
         spritemapAnim.alpha = alpha;
         spritemapAnim.angle = angle;
-        spritemapAnim.draw(drawX, drawY, depth, finalScaleX, finalScaleY, tintPtr);
+        spritemapAnim.draw(drawX, drawY, depth, screenScale * zoom, screenScale * zoom, tintPtr);
         return;
     }
 

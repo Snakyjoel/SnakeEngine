@@ -111,6 +111,8 @@ private:
     C2D_SpriteSheet freeplayIconsSheet = nullptr;
     std::vector<Frame> freeplayIconsFrames;
     Frame getIconFrame(const std::string& name);
+    float getIconDrawScale(float frameW, float frameH) const;
+    bool lastIconIsChar = false;
     bool hasBaseIcon(const std::string& name);
     C2D_Image getIconImage(const std::string& name);
     
@@ -322,8 +324,7 @@ private:
     };
 
     struct LoadedRawData {
-        void* buffer = nullptr;
-        size_t size = 0;
+        AsyncTexPayload payload;
         AsyncLoadRequest req;
     };
 
@@ -332,8 +333,16 @@ private:
     LightEvent loadEvent;
     volatile bool threadRunning = false;
 
+    struct ResolvedPathEntry {
+        std::string path;
+        bool iconIsChar = false;
+    };
     std::vector<AsyncLoadRequest> pendingRequests;
     std::vector<LoadedRawData> completedDataQueue;
+    std::map<std::string, ResolvedPathEntry> resolvedPathCache;
+    std::map<std::string, std::string> songModFolderCache;
+    float asyncDebounceTimer = 0.0f;
+    bool asyncLoadPending = false;
 
     int lastSelectedCheck = -1;
     int lastDifficultyCheck = -1;

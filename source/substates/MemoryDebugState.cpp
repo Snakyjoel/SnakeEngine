@@ -27,9 +27,11 @@ static u32 getTexSize(C3D_Tex* tex) {
         case GPU_RGBA5551:
         case GPU_RGB565:
         case GPU_RGBA4:
-        case GPU_LA8: bpp = 2; break;
+        case GPU_LA8:
+        case GPU_HILO8: bpp = 2; break;
         case GPU_A8:
         case GPU_L8:
+        case GPU_LA4:
         case GPU_ETC1A4: bpp = 1; break;
         case GPU_L4:
         case GPU_A4:

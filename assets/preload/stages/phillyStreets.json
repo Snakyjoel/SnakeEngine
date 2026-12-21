@@ -24,5 +24,37 @@
 	"camera_girlfriend": [
 		0,
 		0
+	],
+	"objects": [
+		{
+			"type": "sprite",
+			"name": "sky",
+			"image": "weekend1/sky",
+			"x": 247,
+			"y": -252,
+			"scroll": [0.1, 0.1],
+			"scale": [4.8, 5.0]
+		},
+		{
+			"type": "sprite",
+			"name": "back",
+			"image": "weekend1/back",
+			"x": 62,
+			"y": -192,
+			"scroll": [0.8, 0.8],
+			"scale": [2.5, 2.5]
+		},
+		{
+			"type": "sprite",
+			"name": "floor",
+			"image": "weekend1/floor",
+			"x": 49,
+			"y": -121,
+			"scroll": [1.0, 1.0],
+			"scale": [2.5, 2.5]
+		},
+		{ "type": "gf" },
+		{ "type": "dad" },
+		{ "type": "boyfriend" }
 	]
 }

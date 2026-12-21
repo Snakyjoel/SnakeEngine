@@ -428,7 +428,7 @@ void AsyncAssetManager::threadMain(void* arg) {
                     int w, h, c;
                     unsigned char* imgRaw = stbi_load(pngPath.c_str(), &w, &h, &c, 4);
                     if (imgRaw) {
-                        int pw = 1, ph = 1;
+                        int pw = 8, ph = 8;
                         while (pw < w) pw *= 2;
                         while (ph < h) ph *= 2;
 

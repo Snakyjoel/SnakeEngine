@@ -1,4 +1,0 @@
-moviepy
-Pillow
-numpy
-pyinstaller

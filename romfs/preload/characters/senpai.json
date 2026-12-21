@@ -1,78 +1,79 @@
 {
-	"animations": [
-		{
-			"offsets": [
-				1,
-				0
-			],
-			"loop": false,
-			"anim": "idle",
-			"fps": 24,
-			"name": "Senpai Idle instance ",
-			"indices": []
-		},
-		{
-			"offsets": [
-				2,
-				6
-			],
-			"loop": false,
-			"fps": 24,
-			"anim": "singUP",
-			"indices": [],
-			"name": "SENPAI UP NOTE instance "
-		},
-		{
-			"offsets": [
-				1,
-				0
-			],
-			"loop": false,
-			"fps": 24,
-			"anim": "singRIGHT",
-			"indices": [],
-			"name": "SENPAI RIGHT NOTE instance "
-		},
-		{
-			"offsets": [
-				5,
-				0
-			],
-			"loop": false,
-			"fps": 24,
-			"anim": "singLEFT",
-			"indices": [],
-			"name": "SENPAI LEFT NOTE instance "
-		},
-		{
-			"offsets": [
-				3,
-				0
-			],
-			"loop": false,
-			"fps": 24,
-			"anim": "singDOWN",
-			"indices": [],
-			"name": "SENPAI DOWN NOTE instance "
-		}
-	],
-	"no_antialiasing": true,
-	"image": "characters/senpai",
-	"position": [
-		150,
-		360
-	],
-	"healthicon": "senpai-pixel",
-	"flip_x": false,
-	"healthbar_colors": [
-		255,
-		170,
-		111
-	],
-	"camera_position": [
-		-240,
-		-330
-	],
-	"sing_duration": 4,
-	"scale": 6
+    "_editor_isPlayer": false,
+    "animations": [
+        {
+            "anim": "idle",
+            "fps": 24,
+            "indices": [],
+            "loop": false,
+            "name": "Senpai Idle instance ",
+            "offsets": [
+                1,
+                0
+            ]
+        },
+        {
+            "anim": "singUP",
+            "fps": 24,
+            "indices": [],
+            "loop": false,
+            "name": "SENPAI UP NOTE instance ",
+            "offsets": [
+                11,
+                36
+            ]
+        },
+        {
+            "anim": "singRIGHT",
+            "fps": 24,
+            "indices": [],
+            "loop": false,
+            "name": "SENPAI RIGHT NOTE instance ",
+            "offsets": [
+                5,
+                0
+            ]
+        },
+        {
+            "anim": "singLEFT",
+            "fps": 24,
+            "indices": [],
+            "loop": false,
+            "name": "SENPAI LEFT NOTE instance ",
+            "offsets": [
+                29,
+                0
+            ]
+        },
+        {
+            "anim": "singDOWN",
+            "fps": 24,
+            "indices": [],
+            "loop": false,
+            "name": "SENPAI DOWN NOTE instance ",
+            "offsets": [
+                11,
+                0
+            ]
+        }
+    ],
+    "camera_position": [
+        -240,
+        -330
+    ],
+    "flip_x": false,
+    "healthbar_colors": [
+        255,
+        170,
+        111
+    ],
+    "healthicon": "senpai-pixel",
+    "image": "characters/senpai",
+    "no_antialiasing": true,
+    "position": [
+        150,
+        360
+    ],
+    "scale": 6.0,
+    "sing_duration": 4.0
 }

@@ -307,9 +307,8 @@ void OptionsMenuState::init() {
     }
     VCRFontFix();
 
-    // Initialize OptionManager schemas and values
+    // Initialize OptionManager schemas and values (already preloaded at startup / mod change)
     OptionManager::get().init();
-    OptionManager::get().refreshModSchemas();
 
     // Load shared backgrounds
     std::string bgPath = "romfs:/shared/images/menuBG.t3x";

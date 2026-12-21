@@ -1,9 +1,11 @@
 #pragma once
 #include <string>
 #include <vector>
+#include <memory>
 #include <citro2d.h>
 #include "../backend/SpritesheetCache.hpp"
 #include "../backend/savedata/ClientPrefs.hpp"
+#include "CppAnimate.hpp"
 #include <map>
 
 struct StageSprite {
@@ -23,6 +25,9 @@ struct StageSprite {
     float angle = 0.0f;
     bool flipX = false;
     bool flipY = false;
+    float offsetX = 0.0f;
+    float offsetY = 0.0f;
+    int forcedFrameIdx = -1;
     std::string camera = "camGame";
     void* vramData = nullptr;
     bool isGraphic = false;
@@ -31,17 +36,25 @@ struct StageSprite {
     float graphicHeight = 0.0f;
     bool antialiasing = true;
     int zOrder = 0;
+    int layerSlot = 0;
+    int qualityFilters = 3;
+    int danceEvery = 0;
+    bool danced = false;
+    std::string firstAnimation;
     float depth = -1.0f;
     float depth3D = 0.0f;
 
     // Animation support
     bool animated = false;
+    bool isSpritemap = false;
+    std::shared_ptr<CppAnimate> spritemapAnim;
     std::vector<Frame> frames;
     std::map<std::string, Animation> animations;
     Animation* currentAnim = nullptr;
     float curFrame = 0;
     float frameTimer = 0;
     bool animFinished = false;
+    bool animReversed = false;
     
     // External Anim Support
     bool isExternalAnim = false;
@@ -49,30 +62,74 @@ struct StageSprite {
     Animation externalAnimData;
 
     void update(float dt) {
+        if (isSpritemap && spritemapAnim) {
+            spritemapAnim->update(dt);
+            animFinished = spritemapAnim->animFinished;
+            return;
+        }
         if (!animated || !currentAnim || currentAnim->indices.empty() || animFinished) return;
+        int totalFrames = (int)currentAnim->indices.size();
         frameTimer += dt * currentAnim->fps;
         while (frameTimer >= 1.0f && !animFinished) {
             frameTimer -= 1.0f;
-            curFrame++;
-            if (curFrame >= (float)currentAnim->indices.size()) {
-                if (currentAnim->loop) {
-                    curFrame = 0.0f;
-                } else {
-                    curFrame = (float)(currentAnim->indices.size() - 1);
-                    animFinished = true;
-                    frameTimer = 0.0f;
+            if (animReversed) {
+                curFrame--;
+                if (curFrame < 0.0f) {
+                    if (currentAnim->loop) {
+                        curFrame = (float)(totalFrames - 1);
+                    } else {
+                        curFrame = 0.0f;
+                        animFinished = true;
+                        frameTimer = 0.0f;
+                    }
+                }
+            } else {
+                curFrame++;
+                if (curFrame >= (float)totalFrames) {
+                    if (currentAnim->loop) {
+                        curFrame = 0.0f;
+                    } else {
+                        curFrame = (float)(totalFrames - 1);
+                        animFinished = true;
+                        frameTimer = 0.0f;
+                    }
                 }
             }
         }
     }
 
-    void playAnim(const std::string& animName, bool force = false) {
+    bool loadSpritemap(const std::string& imgName);
+    void drawSpritemap(float drawX, float drawY, float depth, float baseScaleX, float baseScaleY, C2D_ImageTint* tintPtr = nullptr);
+
+    void playAnim(const std::string& animName, bool force = false, bool reversed = false, int startFrame = 0) {
+        if (isSpritemap && spritemapAnim) {
+            if (spritemapAnim->hasAnim(animName)) {
+                isExternalAnim = false;
+                auto it = animations.find(animName);
+                currentAnim = (it != animations.end()) ? &it->second : nullptr;
+                spritemapAnim->play(animName, force, startFrame, reversed);
+                animFinished = spritemapAnim->animFinished;
+            }
+            return;
+        }
         if (!force && currentAnim && currentAnim->name == animName && !animFinished) return;
         auto it = animations.find(animName);
         if (it != animations.end()) {
             isExternalAnim = false;
             currentAnim = &it->second;
-            curFrame = 0.0f;
+            animReversed = reversed;
+            int totalFrames = (int)currentAnim->indices.size();
+            if (totalFrames <= 0) {
+                curFrame = 0.0f;
+            } else if (reversed && startFrame <= 0) {
+                curFrame = (float)(totalFrames - 1);
+            } else if (startFrame < 0) {
+                curFrame = 0.0f;
+            } else if (startFrame >= totalFrames) {
+                curFrame = (float)(totalFrames - 1);
+            } else {
+                curFrame = (float)startFrame;
+            }
             frameTimer = 0.0f;
             animFinished = false;
         }
@@ -116,6 +173,7 @@ struct StageSprite {
             printf("\x1b[17;1HFES ERROR: Anim '%s' not found in external XML!\x1b[K\n", animName.c_str());
         } else {
             currentAnim = &externalAnimData;
+            animReversed = false;
             curFrame = 0.0f;
             frameTimer = 0.0f;
             animFinished = false;
@@ -129,7 +187,10 @@ public:
     ~Stage();
 
     void loadFromJson(const std::string& path);
+    void update(float dt);
+    void onBeatHit(int beat);
     void draw(float camX, float camY, float camZoom, bool frontLayer, float shakeX = 0, float shakeY = 0);
+    void drawLayer(float camX, float camY, float camZoom, int layerSlot, float shakeX = 0, float shakeY = 0);
 
 
 
@@ -154,6 +215,7 @@ public:
     // Visibility flags
     bool hideGirlfriend = false;
     bool hideOpponent = false;
+    bool hideBoyfriend = false;
     bool isPixelStage = false;
 
     std::vector<StageSprite> sprites;

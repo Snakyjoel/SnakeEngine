@@ -3,8 +3,11 @@
 #include <vector>
 #include "../backend/MusicBeatState.hpp"
 #include "../backend/ModHandler.hpp"
+#include "../backend/Paths.hpp"
 #include "SparrowParser.hpp"
 #include <citro2d.h>
+#include <deque>
+#include <unordered_map>
 
 struct CreditEntry {
     bool isTitle = false;
@@ -34,6 +37,7 @@ struct CreditsGroup {
     Tex3DS_SubTexture* manualSub = nullptr;
     C2D_SpriteSheet modSheet = nullptr;
     bool iconLoaded = false;
+    bool iconLoading = false;
 };
 
 class CreditsState : public MusicBeatState {
@@ -53,6 +57,9 @@ private:
     void parseCreditsFile(CreditsGroup& group, const std::string& filePath);
 
     int curSelected = 0;
+    int lastSelectedCheck = 0;
+    float iconDebounceTimer = 0.0f;
+    bool iconLoadPending = false;
     float scrollPercent = 0.0f;
     std::vector<CreditsGroup> groups;
     
@@ -78,6 +85,16 @@ private:
     bool textMadeWithInit = false;
 
     float textScrollTime = 0.0f;
+    float loadingAngle = 0.0f;
+
+    Thread iconThread = nullptr;
+    LightLock iconLock;
+    LightEvent iconEvent;
+    volatile bool iconThreadRunning = false;
+    std::deque<int> pendingIconQueue;
+    std::deque<std::pair<int, AsyncTexPayload>> readyIconQueue;
+    std::unordered_map<std::string, std::string> iconPathCache;
+    static void iconThreadMain(void* arg);
 
     C2D_SpriteSheet bgSheet = nullptr;
     C2D_SpriteSheet bottomBGSheet = nullptr;

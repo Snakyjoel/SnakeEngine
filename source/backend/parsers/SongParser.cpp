@@ -155,11 +155,15 @@ SongData SongParser::loadJson(const std::string& path) {
         json_t *gfSec = json_object_get(section, "gfSection");
         bool isGf = json_is_true(gfSec);
 
+        json_t *altSec = json_object_get(section, "altAnim");
+        bool isAlt = json_is_true(altSec);
+
         SectionMetadata secMeta;
         secMeta.startTime = curTime - ((60.0f / lastBpm) * 1000.0f * beats);
         secMeta.endTime = curTime;
         secMeta.mustHitSection = isMustHit;
         secMeta.gfSection = isGf;
+        secMeta.altAnim = isAlt;
         data.sections.push_back(secMeta);
         
         json_t *sNotes = json_object_get(section, "sectionNotes");

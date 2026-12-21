@@ -1,0 +1,19 @@
+{"ATLAS": {"SPRITES":[
+	{"SPRITE" : {"name": "0","x":1,"y":1,"w":786,"h":570,"rotated": false}},
+	{"SPRITE" : {"name": "1","x":652,"y":682,"w":323,"h":103,"rotated": false}},
+	{"SPRITE" : {"name": "2","x":652,"y":573,"w":329,"h":107,"rotated": false}},
+	{"SPRITE" : {"name": "3","x":789,"y":385,"w":190,"h":128,"rotated": false}},
+	{"SPRITE" : {"name": "4","x":652,"y":787,"w":186,"h":124,"rotated": false}},
+	{"SPRITE" : {"name": "5","x":1,"y":573,"w":649,"h":317,"rotated": false}},
+	{"SPRITE" : {"name": "6","x":789,"y":1,"w":129,"h":190,"rotated": true}},
+	{"SPRITE" : {"name": "7","x":789,"y":193,"w":129,"h":190,"rotated": true}}
+]},
+"meta": {
+"app": "Heroic Packer",
+"version": "0.1.7",
+"image": "spritemap1.png",
+"format": "RGBA8888",
+"size": {"w":982,"h":912},
+"resolution": "1"
+}
+}

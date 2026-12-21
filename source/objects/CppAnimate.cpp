@@ -275,7 +275,15 @@ std::vector<std::string> CppAnimate::getSpritemapAnimNames() const {
     return names;
 }
 
-void CppAnimate::play(const std::string& name, bool forceRestart, int startFrame) {
+static int resolveStartFrame(int totalFrames, bool reversed, int startFrame) {
+    if (totalFrames <= 0) return 0;
+    if (reversed && startFrame <= 0) return totalFrames - 1;
+    if (startFrame < 0) return 0;
+    if (startFrame >= totalFrames) return totalFrames - 1;
+    return startFrame;
+}
+
+void CppAnimate::play(const std::string& name, bool forceRestart, int startFrame, bool reversed) {
     if (isSpritemapMode) {
         auto it = smAnims.find(name);
         std::string symName;
@@ -299,8 +307,9 @@ void CppAnimate::play(const std::string& name, bool forceRestart, int startFrame
         smLoop         = loop;
         animFinished   = false;
         paused         = false;
+        this->reversed = reversed;
         smFrameTimer   = 0.0f;
-        smLogicalFrame = (startFrame >= 0 && startFrame < duration) ? startFrame : 0;
+        smLogicalFrame = resolveStartFrame(duration, reversed, startFrame);
         smTotalFrames  = duration;
         return;
     }
@@ -308,12 +317,14 @@ void CppAnimate::play(const std::string& name, bool forceRestart, int startFrame
     // Original Sparrow path
     if (!hasAnim(name)) return;
     if (curAnim == name && !forceRestart && !animFinished) return;
+    curAnim        = name;
     const AnimData* animData = getCurAnimData();
-    curAnim      = name;
-    animFinished = false;
-    paused       = false;
-    curFrameIdx  = (animData && startFrame >= 0 && startFrame < (int)animData->frameIndices.size()) ? startFrame : 0;
-    frameTimer   = 0.0f;
+    animFinished   = false;
+    paused         = false;
+    this->reversed = reversed;
+    int totalFrames = animData ? (int)animData->frameIndices.size() : 0;
+    curFrameIdx    = resolveStartFrame(totalFrames, reversed, startFrame);
+    frameTimer     = 0.0f;
 }
 
 void CppAnimate::setLoop(const std::string& name, bool loop) {
@@ -333,15 +344,29 @@ void CppAnimate::update(float dt) {
         smFrameTimer += dt;
         while (smFrameTimer >= frameDur) {
             smFrameTimer -= frameDur;
-            smLogicalFrame++;
-            if (smLogicalFrame >= smTotalFrames) {
-                if (smLoop) {
-                    smLogicalFrame = 0;
-                } else {
-                    smLogicalFrame = smTotalFrames - 1;
-                    animFinished   = true;
-                    if (onAnimFinished) onAnimFinished(curAnim);
-                    break;
+            if (reversed) {
+                smLogicalFrame--;
+                if (smLogicalFrame < 0) {
+                    if (smLoop) {
+                        smLogicalFrame = smTotalFrames - 1;
+                    } else {
+                        smLogicalFrame = 0;
+                        animFinished   = true;
+                        if (onAnimFinished) onAnimFinished(curAnim);
+                        break;
+                    }
+                }
+            } else {
+                smLogicalFrame++;
+                if (smLogicalFrame >= smTotalFrames) {
+                    if (smLoop) {
+                        smLogicalFrame = 0;
+                    } else {
+                        smLogicalFrame = smTotalFrames - 1;
+                        animFinished   = true;
+                        if (onAnimFinished) onAnimFinished(curAnim);
+                        break;
+                    }
                 }
             }
             if (onFrameChange) onFrameChange(curAnim, smLogicalFrame);
@@ -355,18 +380,33 @@ void CppAnimate::update(float dt) {
     if (animData->frameIndices.empty()) return;
 
     float frameDuration = (animData->fps > 0.0f) ? (1.0f / animData->fps) : (1.0f / 24.0f);
+    int totalFrames = (int)animData->frameIndices.size();
     frameTimer += dt;
     while (frameTimer >= frameDuration) {
         frameTimer -= frameDuration;
-        curFrameIdx++;
-        if (curFrameIdx >= (int)animData->frameIndices.size()) {
-            if (animData->loop) {
-                curFrameIdx = 0;
-            } else {
-                curFrameIdx  = (int)animData->frameIndices.size() - 1;
-                animFinished = true;
-                if (onAnimFinished) onAnimFinished(curAnim);
-                break;
+        if (reversed) {
+            curFrameIdx--;
+            if (curFrameIdx < 0) {
+                if (animData->loop) {
+                    curFrameIdx = totalFrames - 1;
+                } else {
+                    curFrameIdx  = 0;
+                    animFinished = true;
+                    if (onAnimFinished) onAnimFinished(curAnim);
+                    break;
+                }
+            }
+        } else {
+            curFrameIdx++;
+            if (curFrameIdx >= totalFrames) {
+                if (animData->loop) {
+                    curFrameIdx = 0;
+                } else {
+                    curFrameIdx  = totalFrames - 1;
+                    animFinished = true;
+                    if (onAnimFinished) onAnimFinished(curAnim);
+                    break;
+                }
             }
         }
         if (onFrameChange) onFrameChange(curAnim, curFrameIdx);

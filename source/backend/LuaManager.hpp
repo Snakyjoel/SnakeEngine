@@ -175,6 +175,8 @@ public:
     static int lua_restartSong(lua_State* L);
     static int lua_exitSong(lua_State* L);
     static int lua_characterDance(lua_State* L);
+    static int lua_addCharacterToList(lua_State* L);
+    static int lua_changeCharacter(lua_State* L);
     static int lua_setGridVisible(lua_State* L);
 
     // 3DS Hardware Control

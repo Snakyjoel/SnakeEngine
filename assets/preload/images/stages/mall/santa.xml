@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+Created with Heroic Packer v0.1.7 https://heroicpacker.heroeyad.dev/
+-->
+<TextureAtlas imagePath="santa.png" width="1011" height="853" spritePadding="2" borderPadding="1" scale="0.38">
+	<SubTexture name="santa idle in fear0000" x="1" y="1" width="252" height="277" frameX="0" frameY="-10" frameWidth="252" frameHeight="284"/>
+	<SubTexture name="santa idle in fear0001" x="252" y="288" width="252" height="277" frameX="0" frameY="-10" frameWidth="252" frameHeight="284"/>
+	<SubTexture name="santa idle in fear0002" x="1" y="567" width="252" height="277" frameX="-1" frameY="-9" frameWidth="252" frameHeight="284"/>
+	<SubTexture name="santa idle in fear0003" x="506" y="575" width="252" height="277" frameX="-1" frameY="-9" frameWidth="252" frameHeight="284"/>
+	<SubTexture name="santa idle in fear0004" x="757" y="285" width="250" height="280" frameX="-3" frameY="-6" frameWidth="252" frameHeight="284"/>
+	<SubTexture name="santa idle in fear0005" x="760" y="567" width="250" height="280" frameX="-3" frameY="-6" frameWidth="252" frameHeight="284"/>
+	<SubTexture name="santa idle in fear0006" x="255" y="567" width="249" height="282" frameX="-3" frameY="-5" frameWidth="252" frameHeight="284"/>
+	<SubTexture name="santa idle in fear0007" x="757" y="1" width="249" height="282" frameX="-3" frameY="-5" frameWidth="252" frameHeight="284"/>
+	<SubTexture name="santa idle in fear0008" x="255" y="1" width="249" height="285" frameX="-3" frameY="0" frameWidth="252" frameHeight="284"/>
+	<SubTexture name="santa idle in fear0009" x="1" y="280" width="249" height="285" frameX="-3" frameY="0" frameWidth="252" frameHeight="284"/>
+	<SubTexture name="santa idle in fear0010" x="506" y="1" width="249" height="285" frameX="-3" frameY="0" frameWidth="252" frameHeight="284"/>
+	<SubTexture name="santa idle in fear0011" x="506" y="288" width="249" height="285" frameX="-3" frameY="0" frameWidth="252" frameHeight="284"/>
+	<SubTexture name="santa idle in fear0012" x="1" y="280" width="249" height="285" frameX="-3" frameY="0" frameWidth="252" frameHeight="284"/>
+	<SubTexture name="santa idle in fear0013" x="506" y="1" width="249" height="285" frameX="-3" frameY="0" frameWidth="252" frameHeight="284"/>
+</TextureAtlas>

@@ -70,7 +70,6 @@ static const std::vector<std::pair<std::string, std::string>> defaultWackyTexts 
 
 void TitleState::init() {
     ModHandler::get().scanMods(); // Scan all mods on startup
-    UpdateChecker::startCheck();
 
     timer = 0.0f;
     curBeat = -1;

@@ -758,8 +758,6 @@ void FreeplayState::init() {
                         closedir(dir);
                     };
 
-                    std::string modPath = ModHandler::get().getModPath("sounds/cartoons");
-                    if (!modPath.empty()) scanDir(modPath);
                     scanDir("romfs:/preload/sounds/cartoons");
                 }
 
@@ -854,7 +852,10 @@ void FreeplayState::init() {
 
     if (!loadThread) {
         threadRunning = true;
-        loadThread = threadCreate(threadMain, this, 32 * 1024, 0x33, -1, false);
+        loadThread = threadCreate(threadMain, this, 32 * 1024, 0x33, 1, false);
+        if (!loadThread) {
+            loadThread = threadCreate(threadMain, this, 32 * 1024, 0x33, -2, false);
+        }
     }
 
     lastSelectedCheck = curSelected;
@@ -876,9 +877,10 @@ void FreeplayState::update(float dt) {
     }
     diffOffsetX += (0.0f - diffOffsetX) * (1.0f - exp2f(-20.0f * dt));
 
-    // Consume loaded asset buffers from background thread (max 2 sheets per frame to prevent frame drops)
+    // Consume loaded asset buffers from background thread (pause uploads while fast-scrolling)
     std::vector<LoadedRawData> localCompleted;
-    LightLock_Lock(&loadLock);
+    if (std::abs(scrollVelocity) <= 0.05f) {
+        LightLock_Lock(&loadLock);
     if (!completedDataQueue.empty()) {
         int totalSongs = (int)songs.size();
         for (auto it = completedDataQueue.begin(); it != completedDataQueue.end(); ) {
@@ -888,7 +890,7 @@ void FreeplayState::update(float dt) {
                 diff = std::min(diff, totalSongs - diff);
             }
             if (diff > 2) {
-                if (it->buffer) linearFree(it->buffer);
+                Paths_freeAsyncPayload(it->payload);
                 it = completedDataQueue.erase(it);
             } else {
                 ++it;
@@ -902,11 +904,12 @@ void FreeplayState::update(float dt) {
             return a.req.priority < b.req.priority;
         });
 
-        int takeCount = std::min((int)completedDataQueue.size(), 2);
+        int takeCount = std::min((int)completedDataQueue.size(), 1);
         localCompleted.assign(completedDataQueue.begin(), completedDataQueue.begin() + takeCount);
         completedDataQueue.erase(completedDataQueue.begin(), completedDataQueue.begin() + takeCount);
     }
     LightLock_Unlock(&loadLock);
+    }
 
     for (auto& item : localCompleted) {
         CacheEntry entry;
@@ -914,15 +917,7 @@ void FreeplayState::update(float dt) {
         entry.lastAccessFrame = ++cacheFrameCount;
         entry.isCharIcon = item.req.iconIsChar;
 
-        if (!item.req.resolvedPath.empty()) {
-            entry.sheet = Paths_loadSpriteSheet(item.req.resolvedPath.c_str());
-        } else if (item.buffer && item.size > 0) {
-            entry.sheet = C2D_SpriteSheetLoadFromMem(item.buffer, item.size);
-        }
-        if (item.buffer) {
-            linearFree(item.buffer);
-            item.buffer = nullptr;
-        }
+        entry.sheet = Paths_uploadTextureAsync(item.payload);
 
         switch (item.req.type) {
             case AsyncLoadRequest::AssetType::ICON: {
@@ -983,7 +978,16 @@ void FreeplayState::update(float dt) {
         lastSelectedCheck = curSelected;
         lastDifficultyCheck = curDifficulty;
         prunePendingRequests();
-        triggerAsyncLoad();
+        asyncDebounceTimer = 0.10f;
+        asyncLoadPending = true;
+    }
+
+    if (asyncLoadPending) {
+        asyncDebounceTimer -= dt;
+        if (asyncDebounceTimer <= 0.0f) {
+            asyncLoadPending = false;
+            triggerAsyncLoad();
+        }
     }
 
     if (isExiting) {
@@ -1424,10 +1428,7 @@ void FreeplayState::update(float dt) {
                             defaultSubtex.bottom = 1.0f;
                             icon.subtex = &defaultSubtex;
                         }
-                        float iconScale = 1.5f;
-                        if (icon.subtex && icon.subtex->width > 75.0f) {
-                            iconScale = 70.0f / (float)icon.subtex->width;
-                        }
+                        float iconScale = getIconDrawScale((float)icon.subtex->width, (float)icon.subtex->height);
                         float iconW = icon.subtex->width * iconScale;
                         float iconH = icon.subtex->height * iconScale;
                         float defaultX = 320.0f - iconW - 15.0f;
@@ -1660,10 +1661,7 @@ void FreeplayState::update(float dt) {
                 Frame iconF = getIconFrame(fs.info.icon);
                 if (iconF.tex) {
                     float logW = frameLogicalW(iconF);
-                    float iconScale = 1.5f;
-                    if (logW > 75.0f) {
-                        iconScale = 70.0f / logW;
-                    }
+                    float iconScale = getIconDrawScale(logW, frameLogicalH(iconF));
                     float iconW = logW * iconScale;
                     float defaultX = 320.0f - iconW - 15.0f;
                     float iconX = defaultX + iconEggXOffset;
@@ -1782,7 +1780,8 @@ void FreeplayState::update(float dt) {
         lastSelectedCheck = curSelected;
         lastDifficultyCheck = curDifficulty;
         prunePendingRequests();
-        triggerAsyncLoad();
+        asyncDebounceTimer = 0.10f;
+        asyncLoadPending = true;
     }
 }
 
@@ -2729,10 +2728,7 @@ void FreeplayState::draw(C3D_RenderTarget* top, C3D_RenderTarget* bottom) {
             if (iconF.tex) {
                 float logW = frameLogicalW(iconF);
                 float logH = frameLogicalH(iconF);
-                float iconScale = 1.5f;
-                if (logW > 75.0f) {
-                    iconScale = 70.0f / logW;
-                }
+                float iconScale = getIconDrawScale(logW, logH);
                 float iconW = logW * iconScale;
                 float iconH = logH * iconScale;
                 float defaultX = 320.0f - iconW - 15.0f;
@@ -2754,12 +2750,24 @@ void FreeplayState::draw(C3D_RenderTarget* top, C3D_RenderTarget* bottom) {
                     drawFrameAt(iconF, iconX, iconY, 0.7f, &iconTint, iconScale, iconScale);
                 }
             } else {
-                float defaultX = 320.0f - 75.0f - 15.0f;
-                float defaultY = 240.0f - 75.0f - 28.0f;
-                float iconCenterX = defaultX + 75.0f / 2.0f;
-                float iconCenterY = defaultY + 75.0f / 2.0f + botIntroBottomY + csFrontY;
-                
-                drawRotatedRect(iconCenterX, iconCenterY, 20.0f, 20.0f, loadingAngle, C2D_Color32(255, 255, 255, (u8)(exitAlpha * 255.0f)), 0.7f);
+                std::string iconLower = fs.info.icon;
+                for (char& c : iconLower) c = (char)tolower((unsigned char)c);
+                std::string scope = (WeekData::weeksLoaded.count(fs.week) && WeekData::weeksLoaded[fs.week].isMod && !WeekData::weeksLoaded[fs.week].modFolder.empty())
+                                  ? WeekData::weeksLoaded[fs.week].modFolder : fs.week;
+                bool iconCached = (iconCache.find(scope + ":" + fs.info.icon) != iconCache.end() ||
+                                   iconCache.find(scope + ":" + iconLower) != iconCache.end() ||
+                                   iconCache.find(fs.week + ":" + fs.info.icon) != iconCache.end() ||
+                                   iconCache.find(fs.week + ":" + iconLower) != iconCache.end() ||
+                                   iconCache.find("base:" + fs.info.icon) != iconCache.end() ||
+                                   iconCache.find("base:" + iconLower) != iconCache.end());
+                if (!iconCached) {
+                    float defaultX = 320.0f - 75.0f - 15.0f;
+                    float defaultY = 240.0f - 75.0f - 28.0f;
+                    float iconCenterX = defaultX + 75.0f / 2.0f;
+                    float iconCenterY = defaultY + 75.0f / 2.0f + botIntroBottomY + csFrontY;
+
+                    drawRotatedRect(iconCenterX, iconCenterY, 20.0f, 20.0f, loadingAngle, C2D_Color32(255, 255, 255, (u8)(exitAlpha * 255.0f)), 0.7f);
+                }
             }
         }
         
@@ -2829,7 +2837,16 @@ void FreeplayState::draw(C3D_RenderTarget* top, C3D_RenderTarget* bottom) {
         } else {
             float targetSize = 100.0f;
             drawRotatedRect(albumCenterX, albumCenterY, targetSize, targetSize, angleRad, C2D_Color32(0, 0, 0, (u8)(exitAlpha * 255.0f)), 0.65f);
-            drawRotatedRect(albumCenterX, albumCenterY, 25.0f, 25.0f, loadingAngle, C2D_Color32(255, 255, 255, (u8)(exitAlpha * 255.0f)), 0.66f);
+            std::string albLower = albumName;
+            for (char& c : albLower) c = (char)tolower((unsigned char)c);
+            std::string scope = (WeekData::weeksLoaded.count(fs.week) && WeekData::weeksLoaded[fs.week].isMod && !WeekData::weeksLoaded[fs.week].modFolder.empty())
+                              ? WeekData::weeksLoaded[fs.week].modFolder : fs.week;
+            bool albCached = (albumCache.find(scope + ":" + albLower) != albumCache.end() ||
+                              albumCache.find(fs.week + ":" + albLower) != albumCache.end() ||
+                              albumCache.find("base:" + albLower) != albumCache.end());
+            if (!albCached) {
+                drawRotatedRect(albumCenterX, albumCenterY, 25.0f, 25.0f, loadingAngle, C2D_Color32(255, 255, 255, (u8)(exitAlpha * 255.0f)), 0.66f);
+            }
         }
 
         // Draw Album Art text sprite positioned below the album photo
@@ -2909,7 +2926,7 @@ void FreeplayState::exitState() {
 
     LightLock_Lock(&loadLock);
     for (auto& data : completedDataQueue) {
-        if (data.buffer) linearFree(data.buffer);
+        Paths_freeAsyncPayload(data.payload);
     }
     completedDataQueue.clear();
     pendingRequests.clear();
@@ -3146,7 +3163,7 @@ void FreeplayState::updateSelectedWeekText() {
     std::string weekDisplayName = fs.week;
     if (WeekData::weeksLoaded.find(fs.week) != WeekData::weeksLoaded.end()) {
         const WeekData& data = WeekData::weeksLoaded[fs.week];
-        weekDisplayName = data.storyName.empty() ? data.weekName : data.storyName;
+        weekDisplayName = data.weekName.empty() ? data.storyName : data.weekName;
     }
     for (char& c : weekDisplayName) c = (char)toupper((unsigned char)c);
 
@@ -3196,7 +3213,18 @@ bool FreeplayState::hasBaseIcon(const std::string& name) {
     return false;
 }
 
+float FreeplayState::getIconDrawScale(float frameW, float frameH) const {
+    // character health icons get normalized to a fixed box
+    if (lastIconIsChar) {
+        float maxSide = std::max(frameW, frameH);
+        return (maxSide > 0.0f) ? (70.0f / maxSide) : 1.0f;
+    }
+    if (frameW > 75.0f) return 70.0f / frameW;
+    return 1.5f;
+}
+
 Frame FreeplayState::getIconFrame(const std::string& name) {
+    lastIconIsChar = false;
     if (songs.empty() || curSelected < 0 || curSelected >= (int)songs.size()) return Frame();
     std::string week = songs[curSelected].week;
 
@@ -3227,11 +3255,15 @@ Frame FreeplayState::getIconFrame(const std::string& name) {
                 } else {
                     f.uv = { (u16)img.tex->width, (u16)img.tex->height, 0.0f, 0.0f, 1.0f, 1.0f };
                 }
-                if (it->second.isCharIcon && img.subtex != nullptr) {
-                    float u0 = f.uv.left;
-                    float du = f.uv.right - u0;
-                    f.uv.width = f.uv.width / 2;
-                    f.uv.right = u0 + du * 0.5f;
+                lastIconIsChar = it->second.isCharIcon;
+                if (it->second.isCharIcon && img.subtex != nullptr && f.uv.height > 0) {
+                    int iSize = std::max(1, (int)std::lround((float)f.uv.width / (float)f.uv.height));
+                    if (iSize > 1) {
+                        float u0 = f.uv.left;
+                        float du = f.uv.right - u0;
+                        f.uv.width = (u16)(f.uv.width / iSize);
+                        f.uv.right = u0 + du / (float)iSize;
+                    }
                 }
                 f.w = f.uv.width;
                 f.h = f.uv.height;
@@ -3677,10 +3709,7 @@ void FreeplayState::applyCategoryFilter(bool keepSelection) {
     LightLock_Lock(&loadLock);
     pendingRequests.clear();
     for (auto& raw : completedDataQueue) {
-        if (raw.buffer) {
-            linearFree(raw.buffer);
-            raw.buffer = nullptr;
-        }
+        Paths_freeAsyncPayload(raw.payload);
     }
     completedDataQueue.clear();
     LightLock_Unlock(&loadLock);
@@ -4064,13 +4093,8 @@ void FreeplayState::triggerAsyncLoad() {
         if (isMod && !WeekData::weeksLoaded[fs.week].modFolder.empty()) {
             modFolder = WeekData::weeksLoaded[fs.week].modFolder;
         }
-        if (modFolder.empty()) {
-            std::string songLower = fs.name;
-            for (char& c : songLower) c = (char)tolower((unsigned char)c);
-            modFolder = ModHandler::get().getModFolderOfFile("data/" + songLower + "/" + songLower + ".json");
-        }
         baseReq.modFolder = modFolder;
-        std::string assetScope = modFolder.empty() ? "base" : modFolder;
+        std::string assetScope = modFolder.empty() ? fs.week : modFolder;
 
         // 1. Difficulty sprite (curSelected only)
         if (offsets[i] == 0) {
@@ -4126,9 +4150,32 @@ FreeplayState::LoadedRawData FreeplayState::loadRawFile(AsyncLoadRequest& req) {
 
     if (!threadRunning) return data;
 
+    std::string cacheKey = std::to_string((int)req.type) + ":" + req.key + ":" + req.modFolder;
+    auto cacheIt = resolvedPathCache.find(cacheKey);
+    if (cacheIt != resolvedPathCache.end()) {
+        req.resolvedPath = cacheIt->second.path;
+        req.iconIsChar = cacheIt->second.iconIsChar;
+        data.req = req;
+        if (!req.resolvedPath.empty()) {
+            Paths_decodeTextureAsync(req.resolvedPath.c_str(), data.payload);
+        }
+        return data;
+    }
+
     std::string path = "";
     bool isChar = false;
     std::string modFolder = req.modFolder;
+    if (modFolder.empty() && !req.songName.empty() && req.songName != "Random") {
+        std::string songLower = req.songName;
+        for (char& c : songLower) c = (char)tolower((unsigned char)c);
+        auto mfit = songModFolderCache.find(songLower);
+        if (mfit != songModFolderCache.end()) {
+            modFolder = mfit->second;
+        } else {
+            modFolder = ModHandler::get().getModFolderOfFile("data/" + songLower + "/" + songLower + ".json");
+            songModFolderCache[songLower] = modFolder;
+        }
+    }
 
     std::string base = ModHandler::getWorkingBase();
     if (base.empty()) {
@@ -4321,9 +4368,16 @@ FreeplayState::LoadedRawData FreeplayState::loadRawFile(AsyncLoadRequest& req) {
         }
     }
 
+    ResolvedPathEntry cacheEntry;
+    cacheEntry.path = path;
+    cacheEntry.iconIsChar = isChar;
+    resolvedPathCache[cacheKey] = cacheEntry;
     req.resolvedPath = path;
     req.iconIsChar = isChar;
     data.req = req;
+    if (!path.empty()) {
+        Paths_decodeTextureAsync(path.c_str(), data.payload);
+    }
 
     return data;
 }

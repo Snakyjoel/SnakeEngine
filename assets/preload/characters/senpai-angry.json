@@ -1,78 +1,79 @@
 {
-	"animations": [
-		{
-			"offsets": [
-				2,
-				0
-			],
-			"loop": false,
-			"anim": "idle",
-			"fps": 24,
-			"name": "Angry Senpai Idle instance ",
-			"indices": []
-		},
-		{
-			"offsets": [
-				2,
-				6
-			],
-			"loop": false,
-			"anim": "singUP",
-			"fps": 24,
-			"name": "Angry Senpai UP NOTE instance ",
-			"indices": []
-		},
-		{
-			"offsets": [
-				4,
-				1
-			],
-			"loop": false,
-			"anim": "singLEFT",
-			"fps": 24,
-			"name": "Angry Senpai LEFT NOTE instance ",
-			"indices": []
-		},
-		{
-			"offsets": [
-				3,
-				0
-			],
-			"loop": false,
-			"anim": "singRIGHT",
-			"fps": 24,
-			"name": "Angry Senpai RIGHT NOTE instance ",
-			"indices": []
-		},
-		{
-			"offsets": [
-				3,
-				1
-			],
-			"loop": false,
-			"anim": "singDOWN",
-			"fps": 24,
-			"name": "Angry Senpai DOWN NOTE instance ",
-			"indices": []
-		}
-	],
-	"no_antialiasing": true,
-	"image": "characters/senpai",
-	"position": [
-		150,
-		360
-	],
-	"healthicon": "senpai-angry-pixel",
-	"flip_x": false,
-	"healthbar_colors": [
-		255,
-		170,
-		111
-	],
-	"camera_position": [
-		-240,
-		-330
-	],
-	"sing_duration": 4,
-	"scale": 6
+    "_editor_isPlayer": false,
+    "animations": [
+        {
+            "anim": "idle",
+            "fps": 24,
+            "indices": [],
+            "loop": false,
+            "name": "Angry Senpai Idle instance ",
+            "offsets": [
+                2,
+                0
+            ]
+        },
+        {
+            "anim": "singUP",
+            "fps": 24,
+            "indices": [],
+            "loop": false,
+            "name": "Angry Senpai UP NOTE instance ",
+            "offsets": [
+                8,
+                36
+            ]
+        },
+        {
+            "anim": "singLEFT",
+            "fps": 24,
+            "indices": [],
+            "loop": false,
+            "name": "Angry Senpai LEFT NOTE instance ",
+            "offsets": [
+                20,
+                6
+            ]
+        },
+        {
+            "anim": "singRIGHT",
+            "fps": 24,
+            "indices": [],
+            "loop": false,
+            "name": "Angry Senpai RIGHT NOTE instance ",
+            "offsets": [
+                2,
+                0
+            ]
+        },
+        {
+            "anim": "singDOWN",
+            "fps": 24,
+            "indices": [],
+            "loop": false,
+            "name": "Angry Senpai DOWN NOTE instance ",
+            "offsets": [
+                8,
+                6
+            ]
+        }
+    ],
+    "camera_position": [
+        -240,
+        -330
+    ],
+    "flip_x": false,
+    "healthbar_colors": [
+        255,
+        170,
+        111
+    ],
+    "healthicon": "senpai-angry-pixel",
+    "image": "characters/senpai",
+    "no_antialiasing": true,
+    "position": [
+        150,
+        360
+    ],
+    "scale": 6.0,
+    "sing_duration": 4.0
 }

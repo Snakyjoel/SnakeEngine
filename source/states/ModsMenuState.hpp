@@ -2,7 +2,9 @@
 #include "../backend/SpritesheetCache.hpp"
 #include "../backend/MusicBeatState.hpp"
 #include "../backend/ModHandler.hpp"
+#include "../backend/Paths.hpp"
 #include <vector>
+#include <deque>
 #include <citro2d.h>
 #include <unordered_map>
 #include <unordered_set>
@@ -50,6 +52,9 @@ private:
 
     int curSelected = 0;
     int lastSelectedCheck = -1;
+    float iconDebounceTimer = 0.0f;
+    bool iconLoadPending = false;
+    bool modsChanged = false;
     int subSelected = 0;
     C2D_Font vcrFont = nullptr;
     C2D_Font customFont = nullptr;
@@ -62,6 +67,17 @@ private:
     C2D_SpriteSheet fallbackSheet = nullptr;
     C2D_Image fallbackIcon = {nullptr, nullptr};
 
+    Thread iconThread = nullptr;
+    LightLock iconLock;
+    LightEvent iconEvent;
+    volatile bool iconThreadRunning = false;
+    std::deque<std::string> pendingIconFolders;
+    std::unordered_set<std::string> pendingIconSet;
+    std::deque<std::pair<std::string, AsyncTexPayload>> readyIconQueue;
+    std::unordered_map<std::string, std::string> iconPathCache;
+
+    void enqueueModIcon(int idx);
+    static void iconThreadMain(void* arg);
     C2D_Image getModIcon(int idx);
     C2D_Image getFallbackIcon();
     void updateIconWindow();

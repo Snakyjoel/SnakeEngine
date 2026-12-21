@@ -1427,11 +1427,14 @@ void PlayState::updateNotesLogic(float dt) {
 
             receptorTimer[n.noteData] = 0.12f;
 
-            Character* singer = n.isPlayer ? bf : dad;
-            if (n.gfNote || (curSection >= 0 && curSection < (int)songData.sections.size() && songData.sections[curSection].gfSection))
-                singer = gf;
+            if (!n.noAnimation) {
+                Character* singer = n.isPlayer ? bf : dad;
+                if (n.gfNote || (curSection >= 0 && curSection < (int)songData.sections.size() && songData.sections[curSection].gfSection))
+                    singer = gf;
 
-            moveChar(n.noteData, singer);
+                bool isAlt = (n.noteType == "Alt Animation") || (curSection >= 0 && curSection < (int)songData.sections.size() && songData.sections[curSection].altAnim);
+                moveChar(n.noteData, singer, isAlt);
+            }
             AudioEngine::setVocalsVolume(1.0f);
 
             LuaManager::get().callFunction("opponentNoteHit", {std::to_string(i), std::to_string(n.noteData), n.noteType, n.sustainLength > 0.0f ? "true" : "false"});
@@ -1445,11 +1448,14 @@ void PlayState::updateNotesLogic(float dt) {
 
             receptorTimer[4 + n.noteData] = 0.10f;
 
-            Character* singer = bf;
-            if (n.gfNote || (curSection >= 0 && curSection < (int)songData.sections.size() && songData.sections[curSection].gfSection))
-                singer = gf;
+            if (!n.noAnimation) {
+                Character* singer = bf;
+                if (n.gfNote || (curSection >= 0 && curSection < (int)songData.sections.size() && songData.sections[curSection].gfSection))
+                    singer = gf;
 
-            moveChar(n.noteData, singer);
+                bool isAlt = (n.noteType == "Alt Animation") || (curSection >= 0 && curSection < (int)songData.sections.size() && songData.sections[curSection].altAnim);
+                moveChar(n.noteData, singer, isAlt);
+            }
             AudioEngine::setVocalsVolume(1.0f);
 
             keyHitRecently[n.noteData] = true;
@@ -1471,13 +1477,16 @@ void PlayState::updateNotesLogic(float dt) {
 
                 LuaManager::get().callFunction("noteMiss", {std::to_string(i), std::to_string(n.noteData), n.noteType, n.sustainLength > 0.0f ? "true" : "false"});
 
-                Character* misser = n.isPlayer ? bf : dad;
-                if (n.gfNote || (curSection >= 0 && curSection < (int)songData.sections.size() && songData.sections[curSection].gfSection))
-                    misser = gf;
+                if (!n.noAnimation) {
+                    Character* misser = n.isPlayer ? bf : dad;
+                    if (n.gfNote || (curSection >= 0 && curSection < (int)songData.sections.size() && songData.sections[curSection].gfSection))
+                        misser = gf;
 
-                if (misser) {
-                    static const std::string dirs[] = {"LEFT", "DOWN", "UP", "RIGHT"};
-                    misser->playAnim("sing" + dirs[n.noteData] + "miss", true);
+                    if (misser) {
+                        static const std::string dirs[] = {"LEFT", "DOWN", "UP", "RIGHT"};
+                        misser->playAnim("sing" + dirs[n.noteData] + "miss", true);
+                        misser->holdTimer = 0.0f;
+                    }
                 }
             }
             n.hit = true; n.ignoreNote = true;
@@ -1489,25 +1498,31 @@ void PlayState::updateNotesLogic(float dt) {
             if (endDiff > 0) {
                 // Still holding
                 if (n.isPlayer) {
-                    Character* singer = bf;
-                    if (n.gfNote || (curSection >= 0 && curSection < (int)songData.sections.size() && songData.sections[curSection].gfSection))
-                        singer = gf;
+                    if (!n.noAnimation) {
+                        Character* singer = bf;
+                        if (n.gfNote || (curSection >= 0 && curSection < (int)songData.sections.size() && songData.sections[curSection].gfSection))
+                            singer = gf;
 
-                    if (singer) singer->holdTimer = 0;
-                    if (singer && singer->curAnim.find("sing") == std::string::npos && singer->curAnim.find("miss") == std::string::npos) {
-                        moveChar(n.noteData, singer); health += 0.005f; if (health > 2.0f) health = 2.0f;
+                        if (singer) singer->holdTimer = 0;
+                        if (singer && singer->curAnim.find("sing") == std::string::npos && singer->curAnim.find("miss") == std::string::npos) {
+                            bool isAlt = (n.noteType == "Alt Animation") || (curSection >= 0 && curSection < (int)songData.sections.size() && songData.sections[curSection].altAnim);
+                            moveChar(n.noteData, singer, isAlt); health += 0.005f; if (health > 2.0f) health = 2.0f;
+                        }
                     }
                     if (ClientPrefs::botPlay) {
                         receptorTimer[4 + n.noteData] = 0.12f;
                     }
                 } else {
-                    Character* singer = dad;
-                    if (n.gfNote || (curSection >= 0 && curSection < (int)songData.sections.size() && songData.sections[curSection].gfSection))
-                        singer = gf;
+                    if (!n.noAnimation) {
+                        Character* singer = dad;
+                        if (n.gfNote || (curSection >= 0 && curSection < (int)songData.sections.size() && songData.sections[curSection].gfSection))
+                            singer = gf;
 
-                    if (singer) singer->holdTimer = 0;
-                    if (singer && singer->curAnim.find("sing") == std::string::npos && singer->curAnim.find("miss") == std::string::npos) {
-                        moveChar(n.noteData, singer);
+                        if (singer) singer->holdTimer = 0;
+                        if (singer && singer->curAnim.find("sing") == std::string::npos && singer->curAnim.find("miss") == std::string::npos) {
+                            bool isAlt = (n.noteType == "Alt Animation") || (curSection >= 0 && curSection < (int)songData.sections.size() && songData.sections[curSection].altAnim);
+                            moveChar(n.noteData, singer, isAlt);
+                        }
                     }
                     receptorTimer[n.noteData] = 0.12f;
                 }
@@ -1679,6 +1694,9 @@ void PlayState::update(float dt) {
                     newChar->playAnim(it->pendingAnim, it->pendingAnimForce);
                     if (it->pendingAnim.rfind("sing", 0) == 0) {
                         newChar->holdTimer = 0.0f;
+                    } else if (it->pendingAnim != "idle" && it->pendingAnim != "danceLeft" &&
+                               it->pendingAnim != "danceRight" && it->pendingAnim != "dance") {
+                        newChar->specialAnim = true;
                     }
                 }
                 it = pendingSwaps.erase(it);
@@ -1968,6 +1986,7 @@ void PlayState::update(float dt) {
     iconBump = lerp(iconBump, 1.0f, bumpLerp);
     scoreZoom = lerp(scoreZoom, 1.0f, scoreLerp);
 
+    if (currentStage) currentStage->update(dt);
     if (bf) bf->update(dt);
     if (dad) dad->update(dt);
     if (gf) gf->update(dt);
@@ -1991,9 +2010,17 @@ void PlayState::update(float dt) {
         float eased = Ease::get(it->ease, progress);
         float currentVal = it->startValue + (it->endValue - it->startValue) * eased;
 
+        StageSprite* tweenSprite = nullptr;
         auto spriteIt = luaSpriteIndices.find(it->targetTag);
         if (spriteIt != luaSpriteIndices.end()) {
-            auto& s = luaSprites[spriteIt->second];
+            tweenSprite = &luaSprites[spriteIt->second];
+        } else if (currentStage) {
+            for (auto& st : currentStage->sprites) {
+                if (st.name == it->targetTag) { tweenSprite = &st; break; }
+            }
+        }
+        if (tweenSprite) {
+            auto& s = *tweenSprite;
             if (it->prop == "x") s.x = currentVal;
             else if (it->prop == "y") s.y = currentVal;
             else if (it->prop == "alpha") s.alpha = currentVal;
@@ -2307,19 +2334,23 @@ void PlayState::handleInput(float dt) {
                     AudioEngine::setVocalsVolume(0.0f);
                     AudioEngine::playMissSound();
                     vocalMuteTimer = 0.5f;
-                    if (bf) {
+                    if (bf && !bestNote->noAnimation) {
                         static const std::string dirs[] = {"LEFT", "DOWN", "UP", "RIGHT"};
                         bf->playAnim("sing" + dirs[i] + "miss", true);
+                        bf->holdTimer = 0.0f;
                     }
                 } else {
                     bestNote->wasGoodHit = true;
                     if (bestNote->sustainLength > 0) bestNote->sustainActive = true;
 
-                    Character* singer = bestNote->isPlayer ? bf : dad;
-                    if (bestNote->gfNote || (curSection >= 0 && curSection < (int)songData.sections.size() && songData.sections[curSection].gfSection))
-                        singer = gf;
+                    if (!bestNote->noAnimation) {
+                        Character* singer = bestNote->isPlayer ? bf : dad;
+                        if (bestNote->gfNote || (curSection >= 0 && curSection < (int)songData.sections.size() && songData.sections[curSection].gfSection))
+                            singer = gf;
 
-                    moveChar(i, singer);
+                        bool isAlt = (bestNote->noteType == "Alt Animation") || (curSection >= 0 && curSection < (int)songData.sections.size() && songData.sections[curSection].altAnim);
+                        moveChar(i, singer, isAlt);
+                    }
 
                     totalNotesHit++;
                     if (bestDiff < 45.0f) {
@@ -2454,6 +2485,7 @@ void PlayState::handleInput(float dt) {
                 if (bf) {
                     static const std::string dirs[] = {"LEFT", "DOWN", "UP", "RIGHT"};
                     bf->playAnim("sing" + dirs[i] + "miss", true);
+                    bf->holdTimer = 0.0f;
                 }
             }
         }
@@ -3015,6 +3047,8 @@ void PlayState::drawNotes(float shakeX, float shakeY) {
 
         bool bfLosing  = health < 0.4f;
         bool dadLosing = health > 1.6f;
+        bool bfWinning  = health > 1.6f;
+        bool dadWinning = health < 0.4f;
 
         C2D_ImageTint tint1, tint2;
         C2D_ImageTint* tint1Ptr = nullptr;
@@ -3045,9 +3079,11 @@ void PlayState::drawNotes(float shakeX, float shakeY) {
         tint2Ptr = &tint2;
 
         if (iconDad.loaded && iconP2Visible) {
-            Tex3DS_SubTexture* sub = dadLosing ? &iconDad.losingSub : &iconDad.normalSub;
+            Tex3DS_SubTexture* sub = dadLosing ? &iconDad.losingSub
+                : ((dadWinning && iconDad.hasWinning) ? &iconDad.winningSub : &iconDad.normalSub);
             C2D_Image iconImg = { &iconDad.tex, sub };
-            float baseSc = (42.0f * hudZoom * iconBump * iconP2Scale) / 64.0f;
+            float normSize = (sub->width > 0) ? (float)sub->width : 64.0f;
+            float baseSc = (42.0f * hudZoom * iconBump * iconP2Scale) / normSize;
             float scX = baseSc * iconP2ScaleX * (iconP2FlipX ? -1.0f : 1.0f);
             float scY = baseSc * iconP2ScaleY * (iconP2FlipY ? -1.0f : 1.0f);
             GPU_TEXTURE_FILTER_PARAM f = iconP2Antialiasing ? GPU_LINEAR : GPU_NEAREST;
@@ -3055,12 +3091,14 @@ void PlayState::drawNotes(float shakeX, float shakeY) {
             C2D_DrawImageAtRotated(iconImg, drawX2, drawY2, 0.94f, iconP2Angle * DEG_TO_RAD, tint2Ptr, scX, scY);
         }
         if (iconBf.loaded && iconP1Visible) {
-            Tex3DS_SubTexture* sub = bfLosing ? &iconBf.losingSub : &iconBf.normalSub;
+            Tex3DS_SubTexture* sub = bfLosing ? &iconBf.losingSub
+                : ((bfWinning && iconBf.hasWinning) ? &iconBf.winningSub : &iconBf.normalSub);
             C2D_Image iconImg = { &iconBf.tex, sub };
-            float baseSc = (42.0f * hudZoom * iconBump * iconP1Scale) / 64.0f;
+            float normSize = (sub->width > 0) ? (float)sub->width : 64.0f;
+            float baseSc = (42.0f * hudZoom * iconBump * iconP1Scale) / normSize;
             float scX = -baseSc * iconP1ScaleX * (iconP1FlipX ? -1.0f : 1.0f);
             float scY = baseSc * iconP1ScaleY * (iconP1FlipY ? -1.0f : 1.0f);
-            float drawnW = 64.0f * fabsf(scX);
+            float drawnW = normSize * fabsf(scX);
             GPU_TEXTURE_FILTER_PARAM f = iconP1Antialiasing ? GPU_LINEAR : GPU_NEAREST;
             if (iconBf.loaded) C3D_TexSetFilter(&iconBf.tex, f, f);
             C2D_DrawImageAtRotated(iconImg, drawX1 - drawnW * 0.5f, drawY1, 0.94f, iconP1Angle * DEG_TO_RAD, tint1Ptr, scX, scY);
@@ -3787,20 +3825,59 @@ void PlayState::draw(C3D_RenderTarget* top, C3D_RenderTarget* bottom) {
         }
         if (currentStage) currentStage->draw(camX, camY, camZoom, true, csX, csY);
     } else {
-        if (currentStage) currentStage->draw(camX, camY, camZoom, false, csX, csY);
+        if (!hasCustomCamGameOrder) {
+            if (currentStage) currentStage->drawLayer(camX, camY, camZoom, 0, csX, csY);
 
-        // Layer 1: camGame (Back)
-        drawLuaSpritesForCamera("camGame", false, csX, csY);
-        drawLuaTextsForCamera("camGame", false, csX, csY);
+            // Layer 1: camGame (Back)
+            drawLuaSpritesForCamera("camGame", false, csX, csY);
+            drawLuaTextsForCamera("camGame", false, csX, csY);
 
-        if (gf && (!currentStage || !currentStage->hideGirlfriend)) gf->draw(0, 0, 0.35f, camZoom, camX, camY, csX, csY);
-        if (dad) dad->draw(0, 0, 0.4f, camZoom, camX, camY, csX, csY);
-        if (bf)  bf->draw(0, 0, 0.45f, camZoom, camX, camY, csX, csY);
+            if (gf && (!currentStage || !currentStage->hideGirlfriend)) gf->draw(0, 0, 0.35f, camZoom, camX, camY, csX, csY);
+            if (currentStage) currentStage->drawLayer(camX, camY, camZoom, 1, csX, csY);
+            if (dad && (!currentStage || !currentStage->hideOpponent)) dad->draw(0, 0, 0.4f, camZoom, camX, camY, csX, csY);
+            if (currentStage) currentStage->drawLayer(camX, camY, camZoom, 2, csX, csY);
+            if (bf && (!currentStage || !currentStage->hideBoyfriend))  bf->draw(0, 0, 0.45f, camZoom, camX, camY, csX, csY);
 
-        if (currentStage) currentStage->draw(camX, camY, camZoom, true, csX, csY);
-        // Layer 2: camGame (Front)
-        drawLuaSpritesForCamera("camGame", true, csX, csY);
-        drawLuaTextsForCamera("camGame", true, csX, csY);
+            if (currentStage) currentStage->drawLayer(camX, camY, camZoom, 3, csX, csY);
+            // Layer 2: camGame (Front)
+            drawLuaSpritesForCamera("camGame", true, csX, csY);
+            drawLuaTextsForCamera("camGame", true, csX, csY);
+        } else {
+            struct CamGameItem {
+                int order;
+                int kind; // 0=stageLayer, 1=gf, 2=dad, 3=bf, 4=luaSprite
+                int idx;
+            };
+            std::vector<CamGameItem> items;
+            items.reserve(10 + luaSprites.size());
+            if (currentStage) {
+                items.push_back({ 0, 0, 0 });
+                items.push_back({ 150, 0, 1 });
+                items.push_back({ 250, 0, 2 });
+                items.push_back({ 350, 0, 3 });
+            }
+            if (gf && (!currentStage || !currentStage->hideGirlfriend)) items.push_back({ gfGroupOrder, 1, 0 });
+            if (dad && (!currentStage || !currentStage->hideOpponent)) items.push_back({ dadGroupOrder, 2, 0 });
+            if (bf && (!currentStage || !currentStage->hideBoyfriend)) items.push_back({ bfGroupOrder, 3, 0 });
+            for (int i = 0; i < (int)luaSprites.size(); ++i) {
+                const auto& ls = luaSprites[i];
+                if (ls.camera != "camGame" && ls.camera != "game") continue;
+                if (!ls.visible || ls.alpha <= 0.001f) continue;
+                items.push_back({ ls.zOrder, 4, i });
+            }
+            std::stable_sort(items.begin(), items.end(), [](const CamGameItem& a, const CamGameItem& b) {
+                return a.order < b.order;
+            });
+            drawLuaTextsForCamera("camGame", false, csX, csY);
+            for (const auto& it : items) {
+                if (it.kind == 0) currentStage->drawLayer(camX, camY, camZoom, it.idx, csX, csY);
+                else if (it.kind == 1) gf->draw(0, 0, 0.35f, camZoom, camX, camY, csX, csY);
+                else if (it.kind == 2) dad->draw(0, 0, 0.4f, camZoom, camX, camY, csX, csY);
+                else if (it.kind == 3) bf->draw(0, 0, 0.45f, camZoom, camX, camY, csX, csY);
+                else if (it.kind == 4) drawSingleLuaSprite(luaSprites[it.idx], 0, camGame3DDepth, csX, csY);
+            }
+            drawLuaTextsForCamera("camGame", true, csX, csY);
+        }
         if (inGameVideo && !inGameVideo->inFrontOfHUD) inGameVideo->draw();
     }
 
@@ -4123,12 +4200,13 @@ void PlayState::drawHitboxOverlay() {
 }
 
 
-void PlayState::moveChar(int lane, Character* c) {
+void PlayState::moveChar(int lane, Character* c, bool altAnim) {
     if (!c) return;
-    if (c->specialAnim) return;
     if (c->isExternalAnim && !c->animFinished) return;
     static const std::string dirs[] = {"LEFT", "DOWN", "UP", "RIGHT"};
-    c->playAnim("sing" + dirs[lane], true);
+    std::string anim = "sing" + dirs[lane];
+    if (altAnim && c->hasAnimation(anim + "-alt")) anim += "-alt";
+    c->playAnim(anim, true);
     c->holdTimer = 0;
 }
 
@@ -4154,12 +4232,13 @@ void PlayState::beatHit(int beat) {
         hudZoom += 0.030f * camZoomingMult;
     }
 
-    if (gf && (beat % gf->danceEveryNumBeats == 0)) {
+    if (gf && gf->danceEveryNumBeats > 0 && (beat % (gfSpeed * gf->danceEveryNumBeats) == 0)) {
         gf->dance();
     }
-    if (dad && (beat % dad->danceEveryNumBeats == 0)) dad->dance();
-    if (bf && (beat % bf->danceEveryNumBeats == 0)) bf->dance();
+    if (dad && dad->danceEveryNumBeats > 0 && (beat % dad->danceEveryNumBeats == 0)) dad->dance();
+    if (bf && bf->danceEveryNumBeats > 0 && (beat % bf->danceEveryNumBeats == 0)) bf->dance();
 
+    if (currentStage) currentStage->onBeatHit(beat);
     LuaManager::get().callFunction("onBeatHit", {std::to_string(beat)});
 }
 
@@ -4376,8 +4455,6 @@ void PlayState::exitState() {
 
 
 void PlayState::drawLuaSpritesForCamera(const std::string& camera, bool front, float shakeX, float shakeY) {
-    float screenScale = 240.0f / 720.0f;
-
     int camType = 2; // default camOther / other
     float camDepth3D = camOther3DDepth;
     if (camera == "camGame" || camera == "game") {
@@ -4392,7 +4469,7 @@ void PlayState::drawLuaSpritesForCamera(const std::string& camera, bool front, f
     for (auto& ls : luaSprites) {
         if (ls.camera != camera || ls.front != front) continue;
         if (!ls.visible || ls.alpha <= 0.001f) continue;
-        if (!ls.isGraphic && !ls.img.tex) continue;
+        if (!ls.isGraphic && !ls.img.tex && !(ls.isSpritemap && ls.spritemapAnim && ls.spritemapAnim->smTex)) continue;
         sortedSprites.push_back(&ls);
     }
 
@@ -4401,199 +4478,209 @@ void PlayState::drawLuaSpritesForCamera(const std::string& camera, bool front, f
     });
 
     for (auto* lsPtr : sortedSprites) {
-        auto& ls = *lsPtr;
+        drawSingleLuaSprite(*lsPtr, camType, camDepth3D, shakeX, shakeY);
+    }
+}
 
-        C2D_Image useImg = ls.img;
-        bool frameRotated = false;
+void PlayState::drawSingleLuaSprite(StageSprite& ls, int camType, float camDepth3D, float shakeX, float shakeY) {
+    if (!ls.visible || ls.alpha <= 0.001f) return;
+    if (!ls.isGraphic && !ls.img.tex && !(ls.isSpritemap && ls.spritemapAnim && ls.spritemapAnim->smTex)) return;
 
-        const Frame* curFrame = nullptr;
-        if (ls.animated && ls.currentAnim && !ls.currentAnim->indices.empty()) {
-            int animFrame = (int)ls.curFrame;
-            // Clamp to valid range to prevent out-of-bounds crash with mods that
-            // have animation indices but missing/empty frame data.
-            if (animFrame < 0) animFrame = 0;
-            if (animFrame >= (int)ls.currentAnim->indices.size())
-                animFrame = (int)ls.currentAnim->indices.size() - 1;
-            int frameIdx = ls.currentAnim->indices[animFrame];
-            if (frameIdx >= 0 && frameIdx < (int)ls.frames.size()) {
-                curFrame = &ls.frames[frameIdx];
-            }
+    float screenScale = 240.0f / 720.0f;
+    C2D_Image useImg = ls.img;
+    bool frameRotated = false;
+
+    const Frame* curFrame = nullptr;
+    if (ls.forcedFrameIdx >= 0 && ls.forcedFrameIdx < (int)ls.frames.size()) {
+        curFrame = &ls.frames[ls.forcedFrameIdx];
+    } else if (ls.animated && ls.currentAnim && !ls.currentAnim->indices.empty()) {
+        int animFrame = (int)ls.curFrame;
+        if (animFrame < 0) animFrame = 0;
+        if (animFrame >= (int)ls.currentAnim->indices.size())
+            animFrame = (int)ls.currentAnim->indices.size() - 1;
+        int frameIdx = ls.currentAnim->indices[animFrame];
+        if (frameIdx >= 0 && frameIdx < (int)ls.frames.size()) {
+            curFrame = &ls.frames[frameIdx];
         }
+    }
 
-        if (curFrame) {
-            if (curFrame->tex) useImg.tex = curFrame->tex;
-            useImg.subtex = &curFrame->uv;
-            frameRotated = curFrame->rotated;
+    if (curFrame) {
+        if (curFrame->tex) useImg.tex = curFrame->tex;
+        useImg.subtex = &curFrame->uv;
+        frameRotated = curFrame->rotated;
+    }
+
+    float currentZoom = 1.0f;
+    float finalX = 0, finalY = 0;
+    float offset3D = get3DOffset(ls.depth3D + camDepth3D);
+
+    if (camType == 0) {
+        currentZoom = camZoom;
+        finalX = (ls.x - (camX * ls.scrollX)) * currentZoom * screenScale + (ScreenWidthTop / 2.0f);
+        finalY = (ls.y - (camY * ls.scrollY)) * currentZoom * screenScale + (ScreenHeight / 2.0f);
+    } else if (camType == 1) {
+        currentZoom = hudZoom;
+        float centerXT = ScreenWidthTop / 2.0f;
+        float centerYT = ScreenHeight / 2.0f;
+        finalX = centerXT + (ls.x - centerXT) * currentZoom;
+        finalY = centerYT + (ls.y - centerYT) * currentZoom;
+    } else {
+        finalX = ls.x;
+        finalY = ls.y;
+    }
+
+    finalX += shakeX + offset3D;
+    finalY += shakeY;
+
+    float absScaleX = fabsf(ls.scaleX * currentZoom);
+    float absScaleY = fabsf(ls.scaleY * currentZoom);
+    if (camType == 0) {
+        absScaleX *= screenScale;
+        absScaleY *= screenScale;
+    }
+    float drawScaleX = ls.flipX ? -absScaleX : absScaleX;
+    float drawScaleY = ls.flipY ? -absScaleY : absScaleY;
+
+    float depth = ls.front ? 0.52f : 0.11f;
+    if (ls.depth >= 0.0f) depth = ls.depth;
+    if (camType == 1 && ls.depth < 0.0f) depth += 0.4f;
+    else if (camType == 2 && ls.depth < 0.0f) depth += 0.47f;
+
+    float finalAlpha = ls.alpha;
+    if (camType == 0) finalAlpha *= camAlpha;
+    else if (camType == 1) finalAlpha *= hudAlpha;
+    if (finalAlpha <= 0.001f) return;
+
+    if (ls.isGraphic) {
+        float w = ls.graphicWidth * drawScaleX;
+        float h = ls.graphicHeight * drawScaleY;
+
+        u32 color = ls.graphicColor;
+        if (finalAlpha < 1.0f) {
+            u8 r = color & 0xFF;
+            u8 g = (color >> 8) & 0xFF;
+            u8 b = (color >> 16) & 0xFF;
+            u8 a = (color >> 24) & 0xFF;
+            a = (u8)(a * finalAlpha);
+            color = C2D_Color32(r, g, b, a);
         }
+        C2D_DrawRectSolid(finalX, finalY, depth, w, h, color);
+        return;
+    }
 
-        float currentZoom = 1.0f;
-        float finalX = 0, finalY = 0;
-
-        float offset3D = get3DOffset(ls.depth3D + camDepth3D);
-
-        if (camType == 0) {
-            currentZoom = camZoom;
-            finalX = (ls.x - (camX * ls.scrollX)) * currentZoom * screenScale + (ScreenWidthTop / 2.0f);
-            finalY = (ls.y - (camY * ls.scrollY)) * currentZoom * screenScale + (ScreenHeight / 2.0f);
-        } else if (camType == 1) {
-            currentZoom = hudZoom;
-            float centerXT = ScreenWidthTop / 2.0f;
-            float centerYT = ScreenHeight / 2.0f;
-            finalX = centerXT + (ls.x - centerXT) * currentZoom;
-            finalY = centerYT + (ls.y - centerYT) * currentZoom;
-        } else { // camOther / other / static
-            finalX = ls.x;
-            finalY = ls.y;
-        }
-
-        finalX += shakeX + offset3D;
-        finalY += shakeY;
-
-        float absScaleX = fabsf(ls.scaleX * currentZoom);
-        float absScaleY = fabsf(ls.scaleY * currentZoom);
-        if (camType == 0) {
-            absScaleX *= screenScale;
-            absScaleY *= screenScale;
-        }
-        float drawScaleX = ls.flipX ? -absScaleX : absScaleX;
-        float drawScaleY = ls.flipY ? -absScaleY : absScaleY;
-
-        float depth = 0.11f; // Default back
-        if (front) depth = 0.52f; // Default front
-        if (ls.depth >= 0.0f) depth = ls.depth;
-        if (camType == 1) {
-            if (ls.depth < 0.0f) depth += 0.4f;
-        } else if (camType == 2) {
-            if (ls.depth < 0.0f) depth += 0.47f;
-        }
-
-        float finalAlpha = ls.alpha;
-        if (camType == 0) finalAlpha *= camAlpha;
-        else if (camType == 1) finalAlpha *= hudAlpha;
-        if (finalAlpha <= 0.001f) continue;
-
-        if (ls.isGraphic) {
-            float w = ls.graphicWidth * drawScaleX;
-            float h = ls.graphicHeight * drawScaleY;
-
-            u32 color = ls.graphicColor;
-            if (finalAlpha < 1.0f) {
-                u8 r = color & 0xFF;
-                u8 g = (color >> 8) & 0xFF;
-                u8 b = (color >> 16) & 0xFF;
-                u8 a = (color >> 24) & 0xFF;
-                a = (u8)(a * finalAlpha);
-                color = C2D_Color32(r, g, b, a);
-            }
-            C2D_DrawRectSolid(finalX, finalY, depth, w, h, color);
-            continue;
-        }
-
-        // Guard: never call GPU draw with a null texture — this causes GPU address crashes
-        // (visible in Citra as "Read from unknown GPU address") when mods have missing .t3x files.
-        if (!useImg.tex) continue;
-
-        C2D_ImageTint* tintPtr = nullptr;
+    if (ls.isSpritemap && ls.spritemapAnim) {
+        float baseScale = (camType == 0) ? (currentZoom * screenScale) : currentZoom;
         C2D_ImageTint tint;
+        C2D_ImageTint* tintPtr = nullptr;
         if (finalAlpha < 1.0f) {
             C2D_AlphaImageTint(&tint, finalAlpha);
             tintPtr = &tint;
         }
+        float prevAlpha = ls.alpha;
+        ls.alpha = finalAlpha;
+        ls.drawSpritemap(finalX, finalY, depth, baseScale, baseScale, tintPtr);
+        ls.alpha = prevAlpha;
+        return;
+    }
 
-        // Apply frameX/frameY trim offsets and animation offsets
-        float drawX = finalX;
-        float drawY = finalY;
+    if (!useImg.tex) return;
 
-        float baseScaleUnit = (camera == "camGame" || camera == "game") ? (screenScale * currentZoom) : currentZoom;
+    C2D_ImageTint* tintPtr = nullptr;
+    C2D_ImageTint tint;
+    if (ls.graphicColor != 0xFFFFFFFF) {
+        u8 r = ls.graphicColor & 0xFF;
+        u8 g = (ls.graphicColor >> 8) & 0xFF;
+        u8 b = (ls.graphicColor >> 16) & 0xFF;
+        u8 a = (u8)(((ls.graphicColor >> 24) & 0xFF) * finalAlpha);
+        C2D_PlainImageTint(&tint, C2D_Color32(r, g, b, a), 1.0f);
+        tintPtr = &tint;
+    } else if (finalAlpha < 1.0f) {
+        C2D_AlphaImageTint(&tint, finalAlpha);
+        tintPtr = &tint;
+    }
 
-        // Step 1: HaxeFlixel origin pivot compensation (same as Character::draw).
-        // When scale != 1, HaxeFlixel scales from the center of the LOGICAL (untrimmed) frame,
-        // not from the top-left corner. We must shift drawX/drawY to compensate.
-        if (curFrame) {
-            float originX = curFrame->frameW / 2.0f;
-            float originY = curFrame->frameH / 2.0f;
-            drawX += originX * (1.0f - ls.scaleX) * baseScaleUnit;
-            drawY += originY * (1.0f - ls.scaleY) * baseScaleUnit;
-        }
+    float drawX = finalX;
+    float drawY = finalY;
+    float baseScaleUnit = (camType == 0) ? (screenScale * currentZoom) : currentZoom;
 
-        // Step 2: Apply frameX/frameY trim offsets and animation offsets
-        if (curFrame && ls.currentAnim) {
-            float frameX = curFrame->frameX;
-            float frameY = curFrame->frameY;
-            float animOffX = ls.currentAnim->offsetX;
-            float animOffY = ls.currentAnim->offsetY;
-            // [FIX-4] Same separation: frameX scales, animOff does NOT scale with charScale
-            // frameX/frameY: trim offset — scales with sprite.
-            // animOffX/animOffY: animation offset in screen pixels — does NOT scale with charScale.
-            if (ls.flipX) {
-                drawX += (curFrame->frameW + frameX) * absScaleX;
-            } else {
-                drawX -= frameX * absScaleX;
-            }
-            drawX -= animOffX * baseScaleUnit;
-            if (ls.flipY) {
-                drawY += (curFrame->frameH + frameY) * absScaleY;
-            } else {
-                drawY -= frameY * absScaleY;
-            }
-            drawY -= animOffY * baseScaleUnit;
-        }
+    if (curFrame) {
+        float originX = curFrame->frameW / 2.0f;
+        float originY = curFrame->frameH / 2.0f;
+        drawX += originX * (1.0f - ls.scaleX) * baseScaleUnit;
+        drawY += originY * (1.0f - ls.scaleY) * baseScaleUnit;
 
-        static Tex3DS_SubTexture defaultSubtex;
-        if (useImg.subtex == nullptr) {
-            defaultSubtex.width = useImg.tex ? useImg.tex->width : 0;
-            defaultSubtex.height = useImg.tex ? useImg.tex->height : 0;
-            defaultSubtex.left = 0.0f;
-            defaultSubtex.top = 0.0f;
-            defaultSubtex.right = 1.0f;
-            defaultSubtex.bottom = 1.0f;
-            useImg.subtex = &defaultSubtex;
-        }
-
-        float w = (float)useImg.subtex->width;
-        float h = (float)useImg.subtex->height;
-
-        float imgW = frameRotated ? h : w;
-        float imgH = frameRotated ? w : h;
-
-        float scaleX = ls.flipX ? -absScaleX : absScaleX;
-        float scaleY = ls.flipY ? -absScaleY : absScaleY;
-        if (frameRotated) {
-            scaleX = ls.flipY ? -absScaleX : absScaleX;
-            scaleY = ls.flipX ? -absScaleY : absScaleY;
-        }
-
-        float centerX = drawX + (imgW * (ls.flipX ? -absScaleX : absScaleX)) / 2.0f;
-        float centerY = drawY + (imgH * (ls.flipY ? -absScaleY : absScaleY)) / 2.0f;
-
-        float angleRad = ls.angle * DEG_TO_RAD;
-        if (frameRotated) {
-            angleRad -= (3.14159265f / 2.0f);
-        }
-
-        if (ClientPrefs::frustumCulling && camZoom >= 0.2f) {
-            float halfW = imgW * absScaleX * 0.5f;
-            float halfH = imgH * absScaleY * 0.5f;
-            float boundExtX = halfW;
-            float boundExtY = halfH;
-            if (angleRad != 0.0f) {
-                float maxHalf = halfW > halfH ? halfW : halfH;
-                boundExtX = maxHalf * 1.41421356f;
-                boundExtY = boundExtX;
-            }
-            float screenMinX = -100.0f;
-            float screenMaxX = (camType == 3 ? 420.0f : 500.0f);
-            if (centerX + boundExtX < screenMinX || centerX - boundExtX > screenMaxX) continue;
-            if (centerY + boundExtY < -100.0f || centerY - boundExtY > 340.0f) continue;
-        }
-
-        // When flipping, always draw around the fixed center so the flip pivots in
-        // place instead of shifting the sprite by its (per-frame) width.
-        if (ls.angle != 0.0f || frameRotated || !legacyPositioning || ls.flipX || ls.flipY) {
-            C2D_DrawImageAtRotated(useImg, centerX, centerY, depth, angleRad, tintPtr, scaleX, scaleY);
+        float frameX = curFrame->frameX;
+        float frameY = curFrame->frameY;
+        float animOffX = ls.currentAnim ? ls.currentAnim->offsetX : 0.0f;
+        float animOffY = ls.currentAnim ? ls.currentAnim->offsetY : 0.0f;
+        if (ls.flipX) {
+            drawX += (curFrame->frameW + frameX) * absScaleX;
         } else {
-            C2D_DrawImageAt(useImg, roundf(drawX), roundf(drawY), depth, tintPtr, scaleX, scaleY);
+            drawX -= frameX * absScaleX;
         }
+        drawX -= animOffX * baseScaleUnit;
+        if (ls.flipY) {
+            drawY += (curFrame->frameH + frameY) * absScaleY;
+        } else {
+            drawY -= frameY * absScaleY;
+        }
+        drawY -= animOffY * baseScaleUnit;
+    }
+    drawX -= ls.offsetX * baseScaleUnit;
+    drawY -= ls.offsetY * baseScaleUnit;
+
+    static Tex3DS_SubTexture defaultSubtex;
+    if (useImg.subtex == nullptr) {
+        defaultSubtex.width = useImg.tex ? useImg.tex->width : 0;
+        defaultSubtex.height = useImg.tex ? useImg.tex->height : 0;
+        defaultSubtex.left = 0.0f;
+        defaultSubtex.top = 0.0f;
+        defaultSubtex.right = 1.0f;
+        defaultSubtex.bottom = 1.0f;
+        useImg.subtex = &defaultSubtex;
+    }
+
+    float w = (float)useImg.subtex->width;
+    float h = (float)useImg.subtex->height;
+
+    float imgW = frameRotated ? h : w;
+    float imgH = frameRotated ? w : h;
+
+    float scaleX = ls.flipX ? -absScaleX : absScaleX;
+    float scaleY = ls.flipY ? -absScaleY : absScaleY;
+    if (frameRotated) {
+        scaleX = ls.flipY ? -absScaleX : absScaleX;
+        scaleY = ls.flipX ? -absScaleY : absScaleY;
+    }
+
+    float centerX = drawX + (imgW * (ls.flipX ? -absScaleX : absScaleX)) / 2.0f;
+    float centerY = drawY + (imgH * (ls.flipY ? -absScaleY : absScaleY)) / 2.0f;
+
+    float angleRad = ls.angle * DEG_TO_RAD;
+    if (frameRotated) {
+        angleRad -= (3.14159265f / 2.0f);
+    }
+
+    if (ClientPrefs::frustumCulling && camZoom >= 0.2f) {
+        float halfW = imgW * absScaleX * 0.5f;
+        float halfH = imgH * absScaleY * 0.5f;
+        float boundExtX = halfW;
+        float boundExtY = halfH;
+        if (angleRad != 0.0f) {
+            float maxHalf = halfW > halfH ? halfW : halfH;
+            boundExtX = maxHalf * 1.41421356f;
+            boundExtY = boundExtX;
+        }
+        float screenMinX = -100.0f;
+        float screenMaxX = (camType == 3 ? 420.0f : 500.0f);
+        if (centerX + boundExtX < screenMinX || centerX - boundExtX > screenMaxX) return;
+        if (centerY + boundExtY < -100.0f || centerY - boundExtY > 340.0f) return;
+    }
+
+    if (ls.angle != 0.0f || frameRotated || !legacyPositioning || ls.flipX || ls.flipY) {
+        C2D_DrawImageAtRotated(useImg, centerX, centerY, depth, angleRad, tintPtr, scaleX, scaleY);
+    } else {
+        C2D_DrawImageAt(useImg, roundf(drawX), roundf(drawY), depth, tintPtr, scaleX, scaleY);
     }
 }
 
@@ -4608,27 +4695,26 @@ void PlayState::applyCharacterSwap(const std::string& charType, const std::strin
     std::transform(type.begin(), type.end(), type.begin(), ::tolower);
 
     if (type == "dad" || type == "0" || type == "opponent") {
-        bool wasGfChar = dad ? (dad->curCharacterName.rfind("gf", 0) == 0) : false;
-        float oldStageX = (wasGfChar && currentStage) ? currentStage->gfX : (currentStage ? currentStage->dadX : 0.0f);
-        float oldStageY = (wasGfChar && currentStage) ? currentStage->gfY : (currentStage ? currentStage->dadY : 0.0f);
-
+        float oldStageX = currentStage ? currentStage->dadX : 0.0f;
+        float oldStageY = currentStage ? currentStage->dadY : 0.0f;
         float oldSpawnX = dad ? (dad->baseX + oldStageX) : 0.0f;
         float oldSpawnY = dad ? (dad->baseY + oldStageY) : 0.0f;
         float offsetX = dad ? (dad->x - oldSpawnX) : 0.0f;
         float offsetY = dad ? (dad->y - oldSpawnY) : 0.0f;
         bool oldVisible = dad ? dad->visible : true;
+        float oldAlpha = dad ? dad->alpha : 1.0f;
+        float oldAngle = dad ? dad->angle : 0.0f;
+        float oldDepth3D = dad ? dad->depth3D : 0.0f;
 
+        newChar->isPlayer = false;
         dad = newChar;
-
-        bool isGfChar = (dad->curCharacterName.rfind("gf", 0) == 0);
-        float newStageX = (isGfChar && currentStage) ? currentStage->gfX : (currentStage ? currentStage->dadX : 0.0f);
-        float newStageY = (isGfChar && currentStage) ? currentStage->gfY : (currentStage ? currentStage->dadY : 0.0f);
-
-        dad->x = dad->baseX + offsetX + newStageX; 
-        dad->y = dad->baseY + offsetY + newStageY;
+        dad->x = dad->baseX + offsetX + oldStageX;
+        dad->y = dad->baseY + offsetY + oldStageY;
         dad->visible = oldVisible;
+        dad->alpha = oldAlpha;
+        dad->angle = oldAngle;
+        dad->depth3D = oldDepth3D;
 
-        // Suspend async thread to prevent SD contention if loadHealthIcon falls back to disk
         AsyncAssetManager::get().suspend();
         loadHealthIcon(iconDad, dad->healthIcon);
         AsyncAssetManager::get().resume();
@@ -4641,12 +4727,18 @@ void PlayState::applyCharacterSwap(const std::string& charType, const std::strin
         float offsetX = bf ? (bf->x - oldSpawnX) : 0.0f;
         float offsetY = bf ? (bf->y - oldSpawnY) : 0.0f;
         bool oldVisible = bf ? bf->visible : true;
+        float oldAlpha = bf ? bf->alpha : 1.0f;
+        float oldAngle = bf ? bf->angle : 0.0f;
+        float oldDepth3D = bf ? bf->depth3D : 0.0f;
 
         newChar->isPlayer = true;
         bf = newChar;
         bf->x = bf->baseX + offsetX; bf->y = bf->baseY + offsetY;
         if (currentStage) { bf->x += currentStage->bfX; bf->y += currentStage->bfY; }
         bf->visible = oldVisible;
+        bf->alpha = oldAlpha;
+        bf->angle = oldAngle;
+        bf->depth3D = oldDepth3D;
         AsyncAssetManager::get().suspend();
         loadHealthIcon(iconBf, bf->healthIcon);
         AsyncAssetManager::get().resume();
@@ -4659,11 +4751,18 @@ void PlayState::applyCharacterSwap(const std::string& charType, const std::strin
         float offsetX = gf ? (gf->x - oldSpawnX) : 0.0f;
         float offsetY = gf ? (gf->y - oldSpawnY) : 0.0f;
         bool oldVisible = gf ? gf->visible : true;
+        float oldAlpha = gf ? gf->alpha : 1.0f;
+        float oldAngle = gf ? gf->angle : 0.0f;
+        float oldDepth3D = gf ? gf->depth3D : 0.0f;
 
+        newChar->isPlayer = false;
         gf = newChar;
         gf->x = gf->baseX + offsetX; gf->y = gf->baseY + offsetY;
         if (currentStage) { gf->x += currentStage->gfX; gf->y += currentStage->gfY; }
         gf->visible = oldVisible;
+        gf->alpha = oldAlpha;
+        gf->angle = oldAngle;
+        gf->depth3D = oldDepth3D;
 
         LuaManager::get().setVar("gfName", gf->curCharacterName);
         newChar->dance(true);
@@ -4701,9 +4800,8 @@ void PlayState::triggerEvent(const Event& event) {
         }
     }
     else if (event.name == "Set GF Speed") {
-        if (gf && !event.value1.empty()) {
-            gf->danceEveryNumBeats = std::atoi(event.value1.c_str());
-        }
+        int val = !event.value1.empty() ? std::atoi(event.value1.c_str()) : 1;
+        gfSpeed = (val < 1) ? 1 : val;
     }
     else if (event.name == "Add Camera Zoom") {
         if (!event.value1.empty()) camZoom += std::atof(event.value1.c_str());
@@ -4716,37 +4814,34 @@ void PlayState::triggerEvent(const Event& event) {
         }
     }
     else if (event.name == "Play Animation") {
-        std::string targetTag = event.value2;
-        if (targetTag == "opponent" || targetTag == "0" || targetTag == "") targetTag = "dad";
-        else if (targetTag == "boyfriend" || targetTag == "1") targetTag = "bf";
-        else if (targetTag == "girlfriend" || targetTag == "2") targetTag = "gf";
-
-        auto slotsMatch = [](const std::string& type1, const std::string& type2) {
-            auto normalize = [](std::string s) -> std::string {
-                std::transform(s.begin(), s.end(), s.begin(), ::tolower);
-                if (s == "opponent" || s == "0" || s == "dad") return "dad";
-                if (s == "boyfriend" || s == "1" || s == "player" || s == "bf") return "bf";
-                if (s == "girlfriend" || s == "2" || s == "gf") return "gf";
-                return s;
-            };
-            return normalize(type1) == normalize(type2);
+        auto normalizeSlot = [](std::string s) -> std::string {
+            std::transform(s.begin(), s.end(), s.begin(), ::tolower);
+            if (s == "opponent" || s == "0" || s == "dad" || s.empty()) return "dad";
+            if (s == "boyfriend" || s == "1" || s == "player" || s == "bf") return "bf";
+            if (s == "girlfriend" || s == "2" || s == "gf") return "gf";
+            return s;
         };
+        std::string normTarget = normalizeSlot(event.value2);
 
         for (auto& swap : pendingSwaps) {
-            if (slotsMatch(swap.charType, targetTag)) {
+            if (normalizeSlot(swap.charType) == normTarget) {
                 swap.pendingAnim = event.value1;
                 swap.pendingAnimForce = true;
             }
         }
 
         Character* c = nullptr;
-        if (event.value2 == "bf" || event.value2 == "1" || event.value2 == "boyfriend") c = bf;
-        else if (event.value2 == "dad" || event.value2 == "0" || event.value2 == "") c = dad;
-        else if (event.value2 == "gf" || event.value2 == "2") c = gf;
+        if (normTarget == "bf") c = bf;
+        else if (normTarget == "dad") c = dad;
+        else if (normTarget == "gf") c = gf;
 
         if (c) {
             c->playAnim(event.value1, true);
-            c->specialAnim = true;
+            if (event.value1 != "idle" && event.value1 != "danceLeft" &&
+                event.value1 != "danceRight" && event.value1 != "dance" &&
+                event.value1.rfind("sing", 0) != 0) {
+                c->specialAnim = true;
+            }
         }
     }
     else if (event.name == "Screen Shake") {
@@ -4867,9 +4962,10 @@ void PlayState::tickCountdown() {
     AudioEngine::playCountdownSound(countdownTick - 1);
 
     // Characters dance on countdown beats
-    if (gf  && (countdownTick % gf->danceEveryNumBeats  == 0)) gf->dance();
-    if (dad && (countdownTick % dad->danceEveryNumBeats == 0)) dad->dance();
-    if (bf  && (countdownTick % bf->danceEveryNumBeats  == 0)) bf->dance();
+    if (gf  && gf->danceEveryNumBeats > 0 && (countdownTick % (gfSpeed * gf->danceEveryNumBeats) == 0)) gf->dance();
+    if (dad && dad->danceEveryNumBeats > 0 && (countdownTick % dad->danceEveryNumBeats == 0)) dad->dance();
+    if (bf  && bf->danceEveryNumBeats > 0 && (countdownTick % bf->danceEveryNumBeats  == 0)) bf->dance();
+    if (currentStage) currentStage->onBeatHit(countdownTick);
 
     if (countdownTick == 2) {
         currentCountdownFrame = "ready";
@@ -4892,6 +4988,34 @@ void PlayState::tickCountdown() {
         countdownScale = 1.0f;
         countdownYOffset = 0.0f;
         countdownTimer = 0.0f;
+    }
+}
+
+static void setupHealthIconSubtextures(HealthIconData& icon, float u0, float u1, float v0, float v1, u16 fullW, u16 fullH) {
+    int iSize = (fullH > 0) ? std::max(1, (int)std::lround((float)fullW / (float)fullH)) : 1;
+    u16 frameW = (u16)(fullW / iSize);
+    float du = u1 - u0;
+    float stepU = du / (float)iSize;
+
+    icon.normalSub.width  = frameW;
+    icon.normalSub.height = fullH;
+    icon.normalSub.left   = u0;
+    icon.normalSub.right  = u0 + stepU;
+    icon.normalSub.top    = v0;
+    icon.normalSub.bottom = v1;
+
+    icon.losingSub.width  = frameW;
+    icon.losingSub.height = fullH;
+    icon.losingSub.left   = (iSize >= 2) ? (u0 + stepU) : u0;
+    icon.losingSub.right  = (iSize >= 2) ? (u0 + stepU * 2.0f) : (u0 + stepU);
+    icon.losingSub.top    = v0;
+    icon.losingSub.bottom = v1;
+
+    icon.hasWinning = (iSize >= 3);
+    icon.winningSub = icon.normalSub;
+    if (icon.hasWinning) {
+        icon.winningSub.left  = u0 + stepU * 2.0f;
+        icon.winningSub.right = u0 + stepU * 3.0f;
     }
 }
 
@@ -4985,29 +5109,7 @@ void PlayState::loadHealthIcon(HealthIconData& icon, const std::string& name) {
         icon.tex.data = vramBuf;
         icon.vramData = vramBuf;
 
-        float u0 = 0.0f;
-        float u1 = (float)ow / w;
-        float v0 = 1.0f;
-        float v1 = 1.0f - ((float)oh / h);
-
-        float halfW = (float)ow * 0.5f;
-        float fullH = (float)oh;
-
-        float du = u1 - u0;
-
-        icon.normalSub.width  = (u16)halfW;
-        icon.normalSub.height = (u16)fullH;
-        icon.normalSub.left   = u0;
-        icon.normalSub.right  = u0 + du * 0.5f;
-        icon.normalSub.top    = v0;
-        icon.normalSub.bottom = v1;
-
-        icon.losingSub.width  = (u16)halfW;
-        icon.losingSub.height = (u16)fullH;
-        icon.losingSub.left   = u0 + du * 0.5f;
-        icon.losingSub.right  = u1;
-        icon.losingSub.top    = v0;
-        icon.losingSub.bottom = v1;
+        setupHealthIconSubtextures(icon, 0.0f, (float)ow / w, 1.0f, 1.0f - ((float)oh / h), ow, oh);
 
         icon.loaded = true;
         GPU_TEXTURE_FILTER_PARAM filter = isPixel ? GPU_NEAREST : (ClientPrefs::globalAntialiasing ? GPU_LINEAR : GPU_NEAREST);
@@ -5035,28 +5137,7 @@ void PlayState::loadHealthIcon(HealthIconData& icon, const std::string& name) {
                 icon.vramData = tex->data;
                 delete tex;
 
-                float u0 = 0.0f;
-                float u1 = sub->right;
-                float v0 = 1.0f;
-                float v1 = sub->bottom;
-
-                float halfW = (float)sub->width * 0.5f;
-                float fullH = (float)sub->height;
-                float du = u1 - u0;
-
-                icon.normalSub.width  = (u16)halfW;
-                icon.normalSub.height = (u16)fullH;
-                icon.normalSub.left   = u0;
-                icon.normalSub.right  = u0 + du * 0.5f;
-                icon.normalSub.top    = v0;
-                icon.normalSub.bottom = v1;
-
-                icon.losingSub.width  = (u16)halfW;
-                icon.losingSub.height = (u16)fullH;
-                icon.losingSub.left   = u0 + du * 0.5f;
-                icon.losingSub.right  = u1;
-                icon.losingSub.top    = v0;
-                icon.losingSub.bottom = v1;
+                setupHealthIconSubtextures(icon, 0.0f, sub->right, 1.0f, sub->bottom, sub->width, sub->height);
 
                 delete sub;
 
@@ -5078,27 +5159,7 @@ void PlayState::loadHealthIcon(HealthIconData& icon, const std::string& name) {
         icon.sheet = s;
         icon.tex   = *img.tex;
 
-        float u0 = img.subtex->left,  u1 = img.subtex->right;
-        float v0 = img.subtex->top,   v1 = img.subtex->bottom;
-        float fullW = (float)img.subtex->width;
-        float halfW = fullW * 0.5f;
-        float fullH = (float)img.subtex->height;
-
-        float du = u1 - u0;
-
-        icon.normalSub.width  = (u16)halfW;
-        icon.normalSub.height = (u16)fullH;
-        icon.normalSub.left   = u0;
-        icon.normalSub.right  = u0 + du * 0.5f;
-        icon.normalSub.top    = v0;
-        icon.normalSub.bottom = v1;
-
-        icon.losingSub.width  = (u16)halfW;
-        icon.losingSub.height = (u16)fullH;
-        icon.losingSub.left   = u0 + du * 0.5f;
-        icon.losingSub.right  = u1;
-        icon.losingSub.top    = v0;
-        icon.losingSub.bottom = v1;
+        setupHealthIconSubtextures(icon, img.subtex->left, img.subtex->right, img.subtex->top, img.subtex->bottom, img.subtex->width, img.subtex->height);
 
         icon.loaded = true;
         GPU_TEXTURE_FILTER_PARAM filter = isPixel ? GPU_NEAREST : (ClientPrefs::globalAntialiasing ? GPU_LINEAR : GPU_NEAREST);

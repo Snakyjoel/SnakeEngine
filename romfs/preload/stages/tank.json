@@ -25,5 +25,226 @@
 	"camera_girlfriend": [
 		-368,
 		-214
+	],
+	"objects": [
+		{
+			"type": "square",
+			"name": "sky",
+			"x": -1500,
+			"y": -1000,
+			"width": 500,
+			"height": 300,
+			"color": "F8D45B",
+			"scroll": [0.0, 0.0],
+			"scale": [10.0, 10.0]
+		},
+		{
+			"type": "animatedSprite",
+			"name": "mountains",
+			"image": "tank/fmr",
+			"x": -850,
+			"y": -350,
+			"scroll": [0.2, 0.2],
+			"scale": [2.5, 2.5],
+			"firstAnimation": "mountains",
+			"animations": [
+				{ "anim": "mountains", "name": "mountains", "fps": 1, "loop": false }
+			]
+		},
+		{
+			"type": "animatedSprite",
+			"name": "clouds",
+			"image": "tank/cbtmlr",
+			"x": -850,
+			"y": -400,
+			"scroll": [0.3, 0.3],
+			"scale": [2.5, 2.5],
+			"firstAnimation": "clouds",
+			"animations": [
+				{ "anim": "clouds", "name": "clouds", "fps": 1, "loop": false }
+			]
+		},
+		{
+			"type": "animatedSprite",
+			"name": "buildings",
+			"image": "tank/cbtmlr",
+			"x": -550,
+			"y": -130,
+			"scroll": [0.35, 0.35],
+			"scale": [2.0, 2.0],
+			"firstAnimation": "buildings",
+			"animations": [
+				{ "anim": "buildings", "name": "buildings", "fps": 1, "loop": false }
+			]
+		},
+		{
+			"type": "animatedSprite",
+			"name": "ruins",
+			"image": "tank/fmr",
+			"x": -650,
+			"y": -250,
+			"scroll": [0.25, 0.25],
+			"scale": [2.5, 2.5],
+			"firstAnimation": "ruins",
+			"animations": [
+				{ "anim": "ruins", "name": "ruins", "fps": 1, "loop": false }
+			]
+		},
+		{
+			"type": "animatedSprite",
+			"name": "SmokeBlurLeft",
+			"image": "tank/cbtmlr",
+			"x": -850,
+			"y": -200,
+			"scroll": [0.3, 0.3],
+			"scale": [3.0, 3.0],
+			"firstAnimation": "idle",
+			"animations": [
+				{ "anim": "idle", "name": "SmokeBlurLeft instance ", "fps": 24, "loop": true }
+			]
+		},
+		{
+			"type": "animatedSprite",
+			"name": "SmokeBlurRight",
+			"image": "tank/cbtmlr",
+			"x": 500,
+			"y": -200,
+			"scroll": [0.3, 0.3],
+			"scale": [3.0, 3.0],
+			"firstAnimation": "idle",
+			"animations": [
+				{ "anim": "idle", "name": "SmokeRight instance ", "fps": 24, "loop": true }
+			]
+		},
+		{
+			"type": "animatedSprite",
+			"name": "watchtower",
+			"image": "tank/fw",
+			"x": -850,
+			"y": -200,
+			"scroll": [0.8, 0.8],
+			"scale": [3.0, 3.0],
+			"danceEvery": 1,
+			"firstAnimation": "idle",
+			"animations": [
+				{ "anim": "idle", "name": "watchtower gradient color instance ", "fps": 24, "loop": false }
+			]
+		},
+		{
+			"type": "animatedSprite",
+			"name": "floor",
+			"image": "tank/fmr",
+			"x": -700,
+			"y": -440,
+			"scroll": [1.0, 1.0],
+			"scale": [2.8, 2.8],
+			"firstAnimation": "floor",
+			"animations": [
+				{ "anim": "floor", "name": "floor", "fps": 1, "loop": false }
+			]
+		},
+		{ "type": "gf" },
+		{ "type": "dad" },
+		{ "type": "boyfriend" },
+		{
+			"type": "animatedSprite",
+			"name": "bricksGround",
+			"image": "tank/fmr",
+			"x": -400,
+			"y": 180,
+			"scroll": [1.0, 1.0],
+			"scale": [1.3, 1.3],
+			"firstAnimation": "bricksGround",
+			"animations": [
+				{ "anim": "bricksGround", "name": "bricksGround", "fps": 1, "loop": false }
+			]
+		},
+		{
+			"type": "animatedSprite",
+			"name": "tankheadside",
+			"image": "tank/fw",
+			"x": -1350,
+			"y": 170,
+			"scroll": [1.2, 1.2],
+			"scale": [2.2, 2.2],
+			"danceEvery": 1,
+			"firstAnimation": "idle",
+			"animations": [
+				{ "anim": "idle", "name": "fg tankhead far right instance ", "fps": 24, "loop": false }
+			]
+		},
+		{
+			"type": "animatedSprite",
+			"name": "tankheadside2",
+			"image": "tank/fw",
+			"x": 450,
+			"y": 170,
+			"scroll": [1.2, 1.2],
+			"scale": [2.2, 2.2],
+			"flipX": true,
+			"danceEvery": 1,
+			"firstAnimation": "idle",
+			"animations": [
+				{ "anim": "idle", "name": "fg tankhead far right instance ", "fps": 24, "loop": false }
+			]
+		},
+		{
+			"type": "animatedSprite",
+			"name": "tankheadside3",
+			"image": "tank/fw",
+			"x": 150,
+			"y": 370,
+			"scroll": [1.2, 1.2],
+			"scale": [2.2, 2.2],
+			"flipX": true,
+			"danceEvery": 1,
+			"firstAnimation": "idle",
+			"animations": [
+				{ "anim": "idle", "name": "fg tankhead far right instance ", "fps": 24, "loop": false }
+			]
+		},
+		{
+			"type": "animatedSprite",
+			"name": "foregroundman",
+			"image": "tank/fw",
+			"x": -380,
+			"y": 500,
+			"scroll": [1.5, 1.5],
+			"scale": [2.0, 2.0],
+			"danceEvery": 1,
+			"firstAnimation": "idle",
+			"animations": [
+				{ "anim": "idle", "name": "foreground man 3 instance ", "fps": 24, "loop": false }
+			]
+		},
+		{
+			"type": "animatedSprite",
+			"name": "tankheadbiglmao",
+			"image": "tank/fw",
+			"x": -1050,
+			"y": 500,
+			"scroll": [1.3, 1.3],
+			"scale": [2.0, 1.8],
+			"danceEvery": 1,
+			"firstAnimation": "idle",
+			"animations": [
+				{ "anim": "idle", "name": "fg tankhead 4 instance ", "fps": 24, "loop": false }
+			]
+		},
+		{
+			"type": "animatedSprite",
+			"name": "tankheadbiglmao2",
+			"image": "tank/fw",
+			"x": -200,
+			"y": 450,
+			"scroll": [2.0, 2.0],
+			"scale": [2.1, 2.1],
+			"flipX": true,
+			"danceEvery": 1,
+			"firstAnimation": "idle",
+			"animations": [
+				{ "anim": "idle", "name": "fg tankhead 4 instance ", "fps": 24, "loop": false }
+			]
+		}
 	]
 }

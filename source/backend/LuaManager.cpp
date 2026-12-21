@@ -492,6 +492,8 @@ void LuaManager::registerFunctions(lua_State* L) {
     BIND_LUA_FUNC(getSongPosition);
     BIND_LUA_FUNC(restartSong); BIND_LUA_FUNC(exitSong);
     BIND_LUA_FUNC(characterDance);
+    BIND_LUA_FUNC(addCharacterToList);
+    BIND_LUA_FUNC(changeCharacter);
     BIND_LUA_FUNC(setGridVisible);
 
     // 3DS Hardware Control
@@ -531,10 +533,7 @@ void LuaManager::registerExcludedFunctions(lua_State* L) {
         lua_pushstring(L, name);
         lua_pushcclosure(L, [](lua_State* L) -> int {
             const char* funcName = lua_tostring(L, lua_upvalueindex(1));
-            char msg[256];
-            snprintf(msg, sizeof(msg), "SnakeEngine: Function '%s' is excluded on 3DS hardware.", funcName);
-            if (PlayState::instance) PlayState::instance->addDebugMessage(msg);
-            printf("\x1b[31;1m%s\x1b[0m\n", msg);
+            printf("\x1b[31;1mSnakeEngine: Function '%s' is excluded on 3DS hardware.\x1b[0m\n", funcName);
             return 0;
         }, 1);
         lua_setglobal(L, name);
@@ -1649,6 +1648,10 @@ int LuaManager::lua_makeAnimatedLuaSprite(lua_State* L) {
         }
     }
 
+    if (!loaded && !imgName.empty()) {
+        loaded = s.loadSpritemap(imgName);
+    }
+
     if (!loaded) {
         char debugMsg[128];
         snprintf(debugMsg, sizeof(debugMsg), "SnakeEngine: makeAnimatedLuaSprite('%s') FAILED to load image", tag.c_str());
@@ -1688,6 +1691,16 @@ int LuaManager::lua_addAnimationByPrefix(lua_State* L) {
             anim.loop = loop;
             anim.offsetX = 0; anim.offsetY = 0;
 
+            if (s.isSpritemap && s.spritemapAnim) {
+                s.animations[name] = anim;
+                std::string sym = prefix.empty() ? s.spritemapAnim->smData.rootSymbolName : prefix;
+                s.spritemapAnim->addSpritemapAnim(name, sym, {}, fps, loop);
+                if (s.spritemapAnim->curAnim.empty() && s.spritemapAnim->hasAnim(name)) {
+                    s.playAnim(name, true);
+                }
+                return 0;
+            }
+
             for (int i = 0; i < (int)s.frames.size(); i++) {
                 std::string frameName = s.frames[i].name;
                 if (frameName.find(prefix) == 0) {
@@ -1720,11 +1733,30 @@ int LuaManager::lua_addAnimationByPrefix(lua_State* L) {
     return 0;
 }
 
+static StageSprite* findStageOrLuaSprite(const std::string& tag) {
+    if (!PlayState::instance || tag.empty()) return nullptr;
+    auto it = PlayState::instance->luaSpriteIndices.find(tag);
+    if (it != PlayState::instance->luaSpriteIndices.end() && it->second < PlayState::instance->luaSprites.size()) {
+        return &PlayState::instance->luaSprites[it->second];
+    }
+    if (Stage* st = PlayState::instance->getCurrentStage()) {
+        for (auto& s : st->sprites) {
+            if (s.name == tag) return &s;
+        }
+    }
+    return nullptr;
+}
+
 int LuaManager::lua_objectPlayAnimation(lua_State* L) {
-    if (!PlayState::instance) return 0;
+    if (!PlayState::instance) {
+        lua_pushboolean(L, false);
+        return 1;
+    }
     std::string tag = luaL_checkstring(L, 1);
     std::string name = luaL_checkstring(L, 2);
     bool force = lua_toboolean(L, 3);
+    bool reversed = lua_toboolean(L, 4);
+    int startFrame = (lua_gettop(L) >= 5 && lua_isnumber(L, 5)) ? (int)lua_tointeger(L, 5) : 0;
 
     auto slotsMatch = [](const std::string& type1, const std::string& type2) {
         auto normalize = [](std::string s) -> std::string {
@@ -1757,15 +1789,24 @@ int LuaManager::lua_objectPlayAnimation(lua_State* L) {
         charObj = PlayState::instance->gf;
     }
 
+    bool played = false;
     if (charObj) {
-        charObj->playAnim(name, force);
-    } else if (PlayState::instance->luaSpriteIndices.count(tag)) {
-        StageSprite& s = PlayState::instance->luaSprites[PlayState::instance->luaSpriteIndices[tag]];
-        if (s.animated) {
-            s.playAnim(name, force);
+        if (charObj->isSpritemap ? charObj->spritemapAnim.hasAnim(name) : charObj->hasAnimation(name)) {
+            charObj->playAnim(name, force, reversed, startFrame);
+            if (name != "idle" && name != "danceLeft" && name != "danceRight" && name != "dance" &&
+                name.rfind("sing", 0) != 0) {
+                charObj->specialAnim = true;
+            }
+            played = true;
+        }
+    } else if (StageSprite* s = findStageOrLuaSprite(tag)) {
+        if (s->animated && (s->animations.find(name) != s->animations.end() || (s->isSpritemap && s->spritemapAnim && s->spritemapAnim->hasAnim(name)))) {
+            s->playAnim(name, force, reversed, startFrame);
+            played = true;
         }
     }
-    return 0;
+    lua_pushboolean(L, played);
+    return 1;
 }
 
 int LuaManager::lua_addLuaSprite(lua_State* L) {
@@ -1778,7 +1819,8 @@ int LuaManager::lua_addLuaSprite(lua_State* L) {
     auto it = PlayState::instance->luaSpriteIndices.find(tag);
     if (it != PlayState::instance->luaSpriteIndices.end()) {
         PlayState::instance->luaSprites[it->second].front = front;
-        PlayState::instance->luaSprites[it->second].zOrder = PlayState::instance->currentZOrder++;
+        int ord = PlayState::instance->currentZOrder++;
+        PlayState::instance->luaSprites[it->second].zOrder = front ? (400 + ord) : ord;
         //logtofile("[C++] addLuaSprite: set front of '" + tag + "' to " + (front ? "true" : "false"));
     } else {
         //logtofile("[C++] ERROR: addLuaSprite: tag '" + tag + "' NOT found in luaSpriteIndices!");
@@ -1996,10 +2038,50 @@ int LuaManager::lua_getProperty(lua_State* L) {
                 else if (prop == "scale") lua_pushnumber(L, c->charScaleX);
                 else if (prop == "visible") lua_pushboolean(L, c->visible);
                 else if (prop == "angle") lua_pushnumber(L, c->angle);
+                else if (prop == "flipX") lua_pushboolean(L, c->isPlayer != c->flipX);
+                else if (prop == "antialiasing") lua_pushboolean(L, !c->noAntialiasing);
+                else if (prop == "specialAnim") lua_pushboolean(L, c->specialAnim);
                 else if (prop == "curCharacter" || prop == "curCharacterName") lua_pushstring(L, c->curCharacterName.c_str());
                 else if (prop == "healthIcon") lua_pushstring(L, c->healthIcon.c_str());
                 else if (prop == "holdTimer") lua_pushnumber(L, c->holdTimer);
+                else if (prop == "heyTimer") lua_pushnumber(L, c->heyTimer);
+                else if (prop == "stunned") lua_pushboolean(L, c->stunned);
+                else if (prop == "skipDance") lua_pushboolean(L, c->skipDance);
                 else if (prop == "singDuration") lua_pushnumber(L, c->singDuration);
+                else if (prop == "animation.curAnim.name") lua_pushstring(L, c->curAnim.c_str());
+                else if (prop == "animation.curAnim.finished") lua_pushboolean(L, c->animFinished);
+                else if (prop == "animation.curAnim.curFrame") lua_pushinteger(L, c->getCurFrame());
+                else if (prop == "animation.curAnim.paused") lua_pushboolean(L, false);
+                else if (prop == "animation.curAnim.looped") lua_pushboolean(L, c->isCurAnimLooped());
+                else if (prop == "animation.curAnim.numFrames") lua_pushinteger(L, c->getCurAnimNumFrames());
+                else if (prop == "imageFile") {
+                    std::string img = c->charTexturePath;
+                    std::replace(img.begin(), img.end(), '\\', '/');
+                    size_t pos = img.find("/images/");
+                    if (pos != std::string::npos) img = img.substr(pos + 8);
+                    else if (img.rfind("images/", 0) == 0) img = img.substr(7);
+                    size_t dot = img.rfind('.');
+                    if (dot != std::string::npos) {
+                        std::string ext = img.substr(dot);
+                        if (ext == ".t3x" || ext == ".png" || ext == ".rawtex") img.resize(dot);
+                    }
+                    lua_pushstring(L, img.c_str());
+                }
+                else if (prop == "animation.frameName") lua_pushstring(L, c->getCurrentFrameName().c_str());
+                else if (prop == "offset.x") lua_pushnumber(L, c->getCurrentOffsetX());
+                else if (prop == "offset.y") lua_pushnumber(L, c->getCurrentOffsetY());
+                else if (prop == "healthColorArray") {
+                    lua_createtable(L, 3, 0);
+                    lua_pushinteger(L, (int)(c->healthbarR * 255.0f + 0.5f));
+                    lua_rawseti(L, -2, 1);
+                    lua_pushinteger(L, (int)(c->healthbarG * 255.0f + 0.5f));
+                    lua_rawseti(L, -2, 2);
+                    lua_pushinteger(L, (int)(c->healthbarB * 255.0f + 0.5f));
+                    lua_rawseti(L, -2, 3);
+                }
+                else if (prop == "healthColorArray[0]") lua_pushinteger(L, (int)(c->healthbarR * 255.0f + 0.5f));
+                else if (prop == "healthColorArray[1]") lua_pushinteger(L, (int)(c->healthbarG * 255.0f + 0.5f));
+                else if (prop == "healthColorArray[2]") lua_pushinteger(L, (int)(c->healthbarB * 255.0f + 0.5f));
                 else lua_pushnil(L);
             } else {
                 lua_pushnil(L);
@@ -2020,8 +2102,8 @@ int LuaManager::lua_getProperty(lua_State* L) {
             else if (prop == "y") lua_pushnumber(L, PlayState::instance->camFollowY);
             else lua_pushnil(L);
         }
-        else if (PlayState::instance->luaSpriteIndices.count(obj)) {
-            auto& s = PlayState::instance->luaSprites[PlayState::instance->luaSpriteIndices[obj]];
+        else if (StageSprite* sPtr = findStageOrLuaSprite(obj)) {
+            auto& s = *sPtr;
             if (prop == "alpha") lua_pushnumber(L, s.alpha);
             else if (prop == "depth") lua_pushnumber(L, s.depth);
             else if (prop == "x") lua_pushnumber(L, s.x);
@@ -2040,6 +2122,21 @@ int LuaManager::lua_getProperty(lua_State* L) {
             else if (prop == "angle") lua_pushnumber(L, s.angle);
             else if (prop == "flipX") lua_pushboolean(L, s.flipX);
             else if (prop == "flipY") lua_pushboolean(L, s.flipY);
+            else if (prop == "offset.x") lua_pushnumber(L, s.offsetX);
+            else if (prop == "offset.y") lua_pushnumber(L, s.offsetY);
+            else if (prop == "animation.frameName") {
+                if (s.forcedFrameIdx >= 0 && s.forcedFrameIdx < (int)s.frames.size()) {
+                    lua_pushstring(L, s.frames[s.forcedFrameIdx].name.c_str());
+                } else if (s.currentAnim && !s.currentAnim->indices.empty()) {
+                    int af = (int)s.curFrame;
+                    if (af < 0) af = 0;
+                    if (af >= (int)s.currentAnim->indices.size()) af = (int)s.currentAnim->indices.size() - 1;
+                    int idx = s.currentAnim->indices[af];
+                    lua_pushstring(L, (idx >= 0 && idx < (int)s.frames.size()) ? s.frames[idx].name.c_str() : "");
+                } else {
+                    lua_pushstring(L, "");
+                }
+            }
             else if (prop == "antialiasing") lua_pushboolean(L, s.antialiasing);
             else lua_pushnil(L);
         }
@@ -2050,24 +2147,6 @@ int LuaManager::lua_getProperty(lua_State* L) {
             else if (prop == "y") lua_pushnumber(L, t.y);
             else if (prop == "visible") lua_pushboolean(L, t.visible);
             else if (prop == "size") lua_pushnumber(L, t.size * 32.0f);
-        }
-        else if (obj == "boyfriend" || obj == "dad" || obj == "gf") {
-            Character* c = nullptr;
-            if (obj == "boyfriend") c = PlayState::instance->bf;
-            else if (obj == "dad") c = PlayState::instance->dad;
-            else if (obj == "gf") c = PlayState::instance->gf;
-
-            if (c) {
-                if (prop == "alpha") lua_pushnumber(L, c->alpha);
-                else if (prop == "x") lua_pushnumber(L, c->x);
-                else if (prop == "y") lua_pushnumber(L, c->y);
-                else if (prop == "visible") lua_pushboolean(L, c->visible);
-                else if (prop == "antialiasing") lua_pushboolean(L, !c->noAntialiasing);
-                else if (prop == "specialAnim") lua_pushboolean(L, c->specialAnim);
-                else lua_pushnil(L);
-            } else {
-                lua_pushnil(L);
-            }
         }
         else {
             lua_pushnil(L);
@@ -2411,8 +2490,8 @@ int LuaManager::lua_setProperty(lua_State* L) {
             if (prop == "x") PlayState::instance->camFollowX = (float)luaL_checknumber(L, 2);
             else if (prop == "y") PlayState::instance->camFollowY = (float)luaL_checknumber(L, 2);
         }
-        else if (PlayState::instance->luaSpriteIndices.count(obj)) {
-            auto& s = PlayState::instance->luaSprites[PlayState::instance->luaSpriteIndices[obj]];
+        else if (StageSprite* sPtr = findStageOrLuaSprite(obj)) {
+            auto& s = *sPtr;
             if (prop == "depth3D") s.depth3D = (float)luaL_checknumber(L, 2);
             else if (prop == "alpha") s.alpha = (float)luaL_checknumber(L, 2);
             else if (prop == "depth") s.depth = (float)luaL_checknumber(L, 2);
@@ -2429,6 +2508,19 @@ int LuaManager::lua_setProperty(lua_State* L) {
             else if (prop == "angle") s.angle = (float)luaL_checknumber(L, 2);
             else if (prop == "flipX") s.flipX = getBoolSafe(2);
             else if (prop == "flipY") s.flipY = getBoolSafe(2);
+            else if (prop == "offset.x") s.offsetX = (float)luaL_checknumber(L, 2);
+            else if (prop == "offset.y") s.offsetY = (float)luaL_checknumber(L, 2);
+            else if (prop == "animation.frameName") {
+                std::string fname = lua_isstring(L, 2) ? lua_tostring(L, 2) : "";
+                int found = -1;
+                for (int i = 0; i < (int)s.frames.size(); ++i) {
+                    if (s.frames[i].name == fname) { found = i; break; }
+                }
+                if (found >= 0) {
+                    s.forcedFrameIdx = found;
+                    s.animated = false;
+                }
+            }
             else if (prop == "color") s.graphicColor = getLuaColorOrHex(L, 2);
             else if (prop == "width") s.graphicWidth = (float)luaL_checknumber(L, 2);
             else if (prop == "height") s.graphicHeight = (float)luaL_checknumber(L, 2);
@@ -2476,7 +2568,16 @@ int LuaManager::lua_setProperty(lua_State* L) {
                 }
                 else if (prop == "visible") c->visible = lua_toboolean(L, 2);
                 else if (prop == "angle") c->angle = (float)luaL_checknumber(L, 2);
+                else if (prop == "flipX") {
+                    bool val = getBoolSafe(2);
+                    c->flipX = c->isPlayer ? !val : val;
+                }
                 else if (prop == "antialiasing") c->setAntialiasing(lua_toboolean(L, 2));
+                else if (prop == "holdTimer") c->holdTimer = (float)luaL_checknumber(L, 2);
+                else if (prop == "heyTimer") c->heyTimer = (float)luaL_checknumber(L, 2);
+                else if (prop == "stunned") c->stunned = getBoolSafe(2);
+                else if (prop == "skipDance") c->skipDance = getBoolSafe(2);
+                else if (prop == "singDuration") c->singDuration = (float)luaL_checknumber(L, 2);
                 else if (prop == "specialAnim") {
                     c->specialAnim = getBoolSafe(2);
                     if (!c->specialAnim && c->isExternalAnim && c->animFinished) {
@@ -2548,7 +2649,11 @@ int LuaManager::lua_setProperty(lua_State* L) {
     }
     else if ((group == "notes" || group == "unspawnNotes") && index >= 0 && index < (int)PlayState::instance->songNotes.size()) {
         Note& n = PlayState::instance->songNotes[index];
-        if (prop == "mustPress" || prop == "isPlayer") {
+        if (prop == "strumTime") {
+            lua_pushnumber(L, n.strumTime);
+            return 1;
+        }
+        else if (prop == "mustPress" || prop == "isPlayer") {
             lua_pushboolean(L, n.isPlayer);
             return 1;
         }
@@ -2825,8 +2930,8 @@ int LuaManager::lua_set3dDepth(lua_State* L) {
     else if (tag == "boyfriend" && PlayState::instance->bf) PlayState::instance->bf->depth3D = depthVal;
     else if (tag == "dad" && PlayState::instance->dad) PlayState::instance->dad->depth3D = depthVal;
     else if (tag == "gf" && PlayState::instance->gf) PlayState::instance->gf->depth3D = depthVal;
-    else if (PlayState::instance->luaSpriteIndices.count(tag)) {
-        PlayState::instance->luaSprites[PlayState::instance->luaSpriteIndices[tag]].depth3D = depthVal;
+    else if (StageSprite* sPtr = findStageOrLuaSprite(tag)) {
+        sPtr->depth3D = depthVal;
     }
     else if (PlayState::instance->luaTextIndices.count(tag)) {
         PlayState::instance->luaTexts[PlayState::instance->luaTextIndices[tag]].depth3D = depthVal;
@@ -3423,7 +3528,28 @@ int LuaManager::lua_characterDance(lua_State* L) {
     else if (type == "dad" || type == "opponent") c = PlayState::instance->dad;
     else if (type == "gf" || type == "girlfriend") c = PlayState::instance->gf;
 
-    if (c) c->dance(true);
+    if (c) c->dance(false);
+    return 0;
+}
+
+int LuaManager::lua_addCharacterToList(lua_State* L) {
+    if (lua_gettop(L) < 1) return 0;
+    std::string charName = luaL_checkstring(L, 1);
+    if (!charName.empty()) {
+        AsyncAssetManager::get().requestCharacter(charName);
+    }
+    return 0;
+}
+
+int LuaManager::lua_changeCharacter(lua_State* L) {
+    if (!PlayState::instance || lua_gettop(L) < 2) return 0;
+    std::string charType = luaL_checkstring(L, 1);
+    std::string charName = luaL_checkstring(L, 2);
+    Event ev;
+    ev.name = "Change Character";
+    ev.value1 = charType;
+    ev.value2 = charName;
+    PlayState::instance->triggerEvent(ev);
     return 0;
 }
 
@@ -3533,9 +3659,8 @@ int LuaManager::lua_doTweenX(lua_State* L) {
         t.startValue = customStartVal;
         PlayState::instance->activeTweens.push_back(t);
     } else {
-        auto it = PlayState::instance->luaSpriteIndices.find(t.targetTag);
-        if (it != PlayState::instance->luaSpriteIndices.end()) {
-            auto& s = PlayState::instance->luaSprites[it->second];
+        if (StageSprite* sPtr = findStageOrLuaSprite(t.targetTag)) {
+            auto& s = *sPtr;
             if (t.prop == "scale" || t.prop == "scale.x") {
                 t.startValue = s.scaleX;
             } else if (t.prop == "scale.y") {
@@ -3634,9 +3759,8 @@ int LuaManager::lua_doTweenAlpha(lua_State* L) {
         t.startValue = customStartVal;
         PlayState::instance->activeTweens.push_back(t);
     } else {
-        auto it = PlayState::instance->luaSpriteIndices.find(t.targetTag);
-        if (it != PlayState::instance->luaSpriteIndices.end()) {
-            t.startValue = PlayState::instance->luaSprites[it->second].alpha;
+        if (StageSprite* sPtr = findStageOrLuaSprite(t.targetTag)) {
+            t.startValue = sPtr->alpha;
             PlayState::instance->activeTweens.push_back(t);
         } else if (PlayState::instance->luaTextIndices.count(t.targetTag)) {
             t.startValue = PlayState::instance->luaTexts[PlayState::instance->luaTextIndices[t.targetTag]].alpha;
@@ -4009,13 +4133,30 @@ int LuaManager::lua_cancelTimer(lua_State* L) {
 }
 
 int LuaManager::lua_setObjectOrder(lua_State* L) {
-    // Stub implementation to prevent errors
+    if (!PlayState::instance || lua_gettop(L) < 2) return 0;
+    std::string obj = luaL_checkstring(L, 1);
+    int order = (int)luaL_checkinteger(L, 2);
+    PlayState::instance->hasCustomCamGameOrder = true;
+    if (obj == "gfGroup" || obj == "gf") PlayState::instance->gfGroupOrder = order;
+    else if (obj == "dadGroup" || obj == "dad") PlayState::instance->dadGroupOrder = order;
+    else if (obj == "boyfriendGroup" || obj == "boyfriend") PlayState::instance->bfGroupOrder = order;
+    else if (StageSprite* s = findStageOrLuaSprite(obj)) {
+        s->zOrder = order;
+    }
     return 0;
 }
 
 int LuaManager::lua_getObjectOrder(lua_State* L) {
-    // Stub implementation returning a default rendering order of 10 to prevent errors
-    lua_pushinteger(L, 10);
+    if (!PlayState::instance || lua_gettop(L) < 1) {
+        lua_pushinteger(L, 0);
+        return 1;
+    }
+    std::string obj = luaL_checkstring(L, 1);
+    if (obj == "gfGroup" || obj == "gf") lua_pushinteger(L, PlayState::instance->gfGroupOrder);
+    else if (obj == "dadGroup" || obj == "dad") lua_pushinteger(L, PlayState::instance->dadGroupOrder);
+    else if (obj == "boyfriendGroup" || obj == "boyfriend") lua_pushinteger(L, PlayState::instance->bfGroupOrder);
+    else if (StageSprite* s = findStageOrLuaSprite(obj)) lua_pushinteger(L, s->zOrder);
+    else lua_pushinteger(L, 10);
     return 1;
 }
 

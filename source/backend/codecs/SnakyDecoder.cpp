@@ -11,7 +11,7 @@ SnakyDecoder::SnakyDecoder() {
     }
     memset(&zstream, 0, sizeof(zstream));
     compressedBuf.resize(512 * 1024);
-    uncompressedBuf.resize(PADDED_WIDTH * PADDED_HEIGHT * 2);
+    uncompressedBuf.resize(PADDED_WIDTH * PADDED_HEIGHT * 3);
 }
 
 SnakyDecoder::~SnakyDecoder() {
@@ -30,17 +30,52 @@ bool SnakyDecoder::open(const std::string& videoPath, bool includeAudio) {
 
     setvbuf(file, nullptr, _IOFBF, 512 * 1024);
 
-    readHeader();
+    uint8_t magic8[8] = {};
+    if (fread(magic8, 1, 8, file) == 8 && memcmp(magic8, "SNKY", 4) != 0 &&
+        (memcmp(magic8 + 4, "ftyp", 4) == 0 || memcmp(magic8 + 4, "moov", 4) == 0 || memcmp(magic8 + 4, "mdat", 4) == 0)) {
+        if (mp4Demuxer.parse(file)) {
+            isMp4 = true;
+            width = (mp4Demuxer.getWidth() / 8) * 8;
+            height = (mp4Demuxer.getHeight() / 8) * 8;
+            if (width == 0) width = mp4Demuxer.getWidth();
+            if (height == 0) height = mp4Demuxer.getHeight();
+            fps = mp4Demuxer.getFps();
+            format = 3; // YUV420 planar -> hardware Y2R
+            totalFrames = mp4Demuxer.getVideoSampleCount();
+            hasAudio = false;
+            if (includeAudioTrack && mp4Demuxer.hasAudioTrack() && mp4Demuxer.getAudioObjectType() == 0xDD) {
+                hasAudio = initMp4VorbisAudio();
+            }
+            fseek(file, 0, SEEK_SET);
+        }
+    } else {
+        fseek(file, 0, SEEK_SET);
+        readHeader();
+    }
+
     if (width == 0 || height == 0) {
         fclose(file);
         file = nullptr;
+        mp4Demuxer.clear();
+        isMp4 = false;
         return false;
     }
 
-    // Allocate 512x256 pitch linear buffers in 3DS FCRAM
+    // Allocate linear buffers in 3DS FCRAM (YUV420 uses exact planar size, RGB uses 512x256 pitch)
+    size_t bufBytes = 0;
+    if (format == 3) {
+        bufBytes = (size_t)width * height + ((size_t)(width / 2) * (height / 2)) * 2;
+        y2rInitialized = R_SUCCEEDED(y2rInit());
+        if (y2rInitialized) {
+            Y2RU_GetTransferEndEvent(&y2rEndEvent);
+        }
+    } else {
+        size_t bpp = (format == 2) ? 3 : 2;
+        bufBytes = PADDED_WIDTH * PADDED_HEIGHT * bpp;
+    }
     for (int i = 0; i < RING_SIZE; i++) {
-        decodeBuf[i] = (uint16_t*)linearAlloc(PADDED_WIDTH * PADDED_HEIGHT * 2);
-        if (decodeBuf[i]) memset(decodeBuf[i], 0, PADDED_WIDTH * PADDED_HEIGHT * 2);
+        decodeBuf[i] = (uint16_t*)linearAlloc(bufBytes);
+        if (decodeBuf[i]) memset(decodeBuf[i], 0, bufBytes);
         ringFrameIds[i] = -1;
     }
 
@@ -125,6 +160,25 @@ void SnakyDecoder::stop() {
 void SnakyDecoder::close() {
     stop();
 
+    if (vorbisInitialized) {
+        vorbis_block_clear(&vBlock);
+        vorbis_dsp_clear(&vDsp);
+        vorbis_comment_clear(&vComment);
+        vorbis_info_clear(&vInfo);
+        vorbisInitialized = false;
+    }
+    mp4AudioIdx = 0;
+    mp4AudioSamplesDecoded = 0;
+    mp4PacketSeq = 0;
+
+    if (y2rInitialized) {
+        y2rExit();
+        y2rInitialized = false;
+        y2rEndEvent = 0;
+    }
+    isMp4 = false;
+    mp4Demuxer.clear();
+
     if (zstreamInitialized) {
         inflateEnd(&zstream);
         zstreamInitialized = false;
@@ -158,6 +212,7 @@ void SnakyDecoder::readHeader() {
     uint16_t version;
     fread(&version, 2, 1, file);
     isZlib = (version >= 0x0200);
+    isBlockCodec = (version >= 0x0300);
     fread(&width, 2, 1, file);
     fread(&height, 2, 1, file);
     fread(&fps, 1, 1, file);
@@ -228,8 +283,175 @@ void SnakyDecoder::releaseFrame(int slotIndex) {
     LightEvent_Signal(&eventDecodeRequest);
 }
 
+bool SnakyDecoder::initMp4VorbisAudio() {
+    const auto& cfg = mp4Demuxer.getAudioConfig();
+    if (cfg.size() < 6) return false;
+
+    const uint8_t* pkts[3] = {};
+    size_t lens[3] = {};
+    if (cfg[0] == 2) {
+        size_t pos = 1;
+        for (int i = 0; i < 2; i++) {
+            size_t len = 0;
+            while (pos < cfg.size()) {
+                uint8_t b = cfg[pos++];
+                len += b;
+                if (b < 255) break;
+            }
+            lens[i] = len;
+        }
+        if (pos + lens[0] + lens[1] > cfg.size()) return false;
+        pkts[0] = cfg.data() + pos;
+        pkts[1] = pkts[0] + lens[0];
+        pkts[2] = pkts[1] + lens[1];
+        lens[2] = cfg.size() - (pos + lens[0] + lens[1]);
+    } else {
+        size_t pos = 0;
+        for (int i = 0; i < 3; i++) {
+            if (pos + 2 > cfg.size()) return false;
+            size_t len = ((size_t)cfg[pos] << 8) | cfg[pos + 1];
+            pos += 2;
+            if (pos + len > cfg.size()) return false;
+            pkts[i] = cfg.data() + pos;
+            lens[i] = len;
+            pos += len;
+        }
+    }
+
+    vorbis_info_init(&vInfo);
+    vorbis_comment_init(&vComment);
+    for (int i = 0; i < 3; i++) {
+        ogg_packet op;
+        memset(&op, 0, sizeof(op));
+        op.packet = (unsigned char*)pkts[i];
+        op.bytes = (long)lens[i];
+        op.b_o_s = (i == 0) ? 1 : 0;
+        op.packetno = i;
+        if (vorbis_synthesis_headerin(&vInfo, &vComment, &op) != 0) {
+            vorbis_comment_clear(&vComment);
+            vorbis_info_clear(&vInfo);
+            return false;
+        }
+    }
+
+    if (vorbis_synthesis_init(&vDsp, &vInfo) != 0 || vorbis_block_init(&vDsp, &vBlock) != 0) {
+        vorbis_dsp_clear(&vDsp);
+        vorbis_comment_clear(&vComment);
+        vorbis_info_clear(&vInfo);
+        return false;
+    }
+
+    vorbisInitialized = true;
+    audioRate = (uint16_t)vInfo.rate;
+    channels = (uint8_t)std::max(1, std::min(2, vInfo.channels));
+    audioFormat = 3;
+    mp4AudioIdx = 0;
+    mp4AudioSamplesDecoded = 0;
+    mp4PacketSeq = 3;
+    return true;
+}
+
+void SnakyDecoder::feedMp4AudioUpToFrame(int frameIdx) {
+    if (!vorbisInitialized || !audioBufferData) return;
+    uint32_t totalAud = mp4Demuxer.getAudioSampleCount();
+    uint64_t targetSamples = (uint64_t)(((double)(frameIdx + 1) / (double)getFps()) * (double)audioRate);
+    int maxBufSamples = std::max((int)(audioRate / 5), 4096);
+
+    while (mp4AudioIdx < totalAud && mp4AudioSamplesDecoded < targetSamples) {
+        int idx = -1;
+        updateAudioTracking();
+        for (int i = 0; i < AUDIO_BUF_COUNT; i++) {
+            if (waveBuf[i].status == NDSP_WBUF_FREE) {
+                idx = i;
+                break;
+            }
+        }
+        if (idx == -1) break;
+
+        uint64_t off = 0;
+        uint32_t sz = 0;
+        if (!mp4Demuxer.getAudioSample(mp4AudioIdx++, off, sz) || sz == 0) continue;
+        if (sz > mp4AudioPktBuf.size()) mp4AudioPktBuf.resize(sz);
+        if (fseek(file, (long)off, SEEK_SET) != 0 || fread(mp4AudioPktBuf.data(), 1, sz, file) != sz) break;
+
+        ogg_packet op;
+        memset(&op, 0, sizeof(op));
+        op.packet = mp4AudioPktBuf.data();
+        op.bytes = (long)sz;
+        op.packetno = mp4PacketSeq++;
+        if (vorbis_synthesis(&vBlock, &op) == 0) {
+            vorbis_synthesis_blockin(&vDsp, &vBlock);
+        }
+
+        ogg_int32_t** pcm = nullptr;
+        int samplesOut = 0;
+        int written = 0;
+        int16_t* dst = waveBuf[idx].data_pcm16;
+        while ((samplesOut = vorbis_synthesis_pcmout(&vDsp, &pcm)) > 0) {
+            int take = std::min(samplesOut, maxBufSamples - written);
+            for (int s = 0; s < take; s++) {
+                for (int c = 0; c < channels; c++) {
+                    int chIdx = (c < vInfo.channels) ? c : 0;
+                    int32_t val = pcm[chIdx][s] >> 9;
+                    if (val > 32767) val = 32767;
+                    else if (val < -32768) val = -32768;
+                    dst[(written + s) * channels + c] = (int16_t)val;
+                }
+            }
+            vorbis_synthesis_read(&vDsp, take);
+            written += take;
+            if (written >= maxBufSamples) break;
+        }
+        if (written > 0) {
+            waveBuf[idx].nsamples = (u32)written;
+            DSP_FlushDataCache(dst, (u32)(written * channels * 2));
+            ndspChnWaveBufAdd(5, &waveBuf[idx]);
+            mp4AudioSamplesDecoded += (uint64_t)written;
+        }
+    }
+}
+
 void SnakyDecoder::decodeChunk() {
     if (!file) return;
+
+    if (isMp4) {
+        if (hasAudio && includeAudioTrack) {
+            feedMp4AudioUpToFrame(currentFrame + 2);
+        }
+        if (currentFrame >= (int)totalFrames) {
+            videoEnded = true;
+            return;
+        }
+        if ((targetFrameCached - currentFrame) > RING_SIZE) {
+            currentFrame++;
+            return;
+        }
+        uint64_t off = 0;
+        uint32_t sz = 0;
+        if (!mp4Demuxer.getVideoSample((uint32_t)currentFrame, off, sz) || sz == 0) {
+            currentFrame++;
+            return;
+        }
+        if (sz > compressedBuf.size()) compressedBuf.resize(sz);
+        if (fseek(file, (long)off, SEEK_SET) != 0 || fread(compressedBuf.data(), 1, sz, file) != sz) {
+            videoEnded = true;
+            return;
+        }
+        uint8_t* dstBytes = (uint8_t*)decodeBuf[writeIdx];
+        if (!dstBytes) return;
+        uint32_t totalBytes = (uint32_t)width * height + ((uint32_t)(width / 2) * (height / 2)) * 2;
+        if (!JpegYuvDecoder::decodeToYUV420(compressedBuf.data(), sz, dstBytes, width, height)) {
+            memset(dstBytes, 0, totalBytes);
+        }
+        GSPGPU_FlushDataCache(dstBytes, totalBytes);
+        ringFrameIds[writeIdx] = currentFrame;
+        LightLock_Lock(&decodeLock);
+        writeIdx = (writeIdx + 1) % RING_SIZE;
+        ringCount++;
+        LightLock_Unlock(&decodeLock);
+        currentFrame++;
+        return;
+    }
 
     // Read 4-byte chunk header (1 byte type + 3 bytes little-endian payload size) in one syscall
     uint32_t chunkHdr = 0;
@@ -328,107 +550,236 @@ void SnakyDecoder::decodeChunk() {
 
         // If KEY frame (0x01), clear padded frame buffer.
         // If DELTA frame (0x02), carry forward the previous frame buffer (only active height rows).
+        size_t bpp = (format == 2) ? 3 : 2;
+        size_t frameBufBytes = (format == 3)
+            ? ((size_t)width * height + ((size_t)(width / 2) * (height / 2)) * 2)
+            : (PADDED_WIDTH * height * bpp);
         if (type == 0x01) {
-            memset(destBase, 0, PADDED_WIDTH * height * 2);
+            memset(destBase, 0, frameBufBytes);
         } else if (type == 0x02) {
             int prevIdx = (writeIdx + RING_SIZE - 1) % RING_SIZE;
             if (decodeBuf[prevIdx] && decodeBuf[prevIdx] != destBase) {
-                memcpy(destBase, decodeBuf[prevIdx], PADDED_WIDTH * height * 2);
+                memcpy(destBase, decodeBuf[prevIdx], frameBufBytes);
             }
         }
 
-        // Fast Direct-Strided RLE Opcode Unpacker with zero per-chunk software division
-        uint32_t currX = 0;
-        uint32_t currY = 0;
+        if (format == 3 && isBlockCodec) { // 8x8 YUV420 Macroblock + Motion Vector Codec (v0x0300)
+            uint8_t* dstBytes = (uint8_t*)destBase;
+            uint32_t ySize = (uint32_t)width * height;
+            uint32_t halfW = width / 2;
+            uint32_t halfH = height / 2;
+            uint32_t uSize = halfW * halfH;
+            uint32_t totalBytes = ySize + uSize * 2;
+            uint32_t blocksX = width / 8;
+            uint32_t blocksY = height / 8;
+            uint32_t totalBlocks = blocksX * blocksY;
 
-        while (data < end) {
-            uint8_t op = *data++;
-            if (op == 0x00) break; // End of frame
+            int prevIdx = (writeIdx + RING_SIZE - 1) % RING_SIZE;
+            const uint8_t* prevBytes = (type == 0x02 && decodeBuf[prevIdx] && decodeBuf[prevIdx] != destBase)
+                ? (const uint8_t*)decodeBuf[prevIdx]
+                : dstBytes;
 
-            if (op == 0x01) { // SKIP - fast subtraction loop, zero division cycles
-                uint16_t count = *(uint16_t*)data;
-                data += 2;
-                currX += count;
-                while (currX >= width) {
-                    currX -= width;
-                    currY++;
-                }
-            } else if (op == 0x02) { // COPY
-                uint16_t count = *(uint16_t*)data;
-                data += 2;
+            uint8_t* dstY = dstBytes;
+            uint8_t* dstU = dstY + ySize;
+            uint8_t* dstV = dstU + uSize;
+            const uint8_t* prevY = prevBytes;
+            const uint8_t* prevU = prevY + ySize;
+            const uint8_t* prevV = prevU + uSize;
 
-                if (format == 1) { // RGB444 packed (12-bit / 1.5 bytes per pixel)
-                    for (uint32_t k = 0; k < count; k += 2) {
-                        uint16_t* rowPtr = destBase + (currY << 9);
-                        if (k + 1 < count) { // Pair of pixels (3 bytes -> 2 GPU_RGBA4 pixels)
-                            uint8_t b0 = data[0];
-                            uint8_t b1 = data[1];
-                            uint8_t b2 = data[2];
-                            data += 3;
+            uint32_t blkIdx = 0;
+            while (data < end && blkIdx < totalBlocks) {
+                uint8_t op = *data++;
+                if (op == 0x00) break;
 
-                            uint16_t p0 = (uint16_t)((b0 << 8) | (b1 & 0xF0) | 0x0F);
-                            uint16_t p1 = (uint16_t)(((b1 & 0x0F) << 12) | (b2 << 4) | 0x0F);
-
-                            rowPtr[currX] = p0;
-                            currX++;
-                            if (currX == width) { currX = 0; currY++; }
-
-                            rowPtr = destBase + (currY << 9);
-                            rowPtr[currX] = p1;
-                            currX++;
-                            if (currX == width) { currX = 0; currY++; }
-                        } else { // Single trailing odd pixel (2 bytes -> 1 GPU_RGBA4 pixel)
-                            uint8_t b0 = data[0];
-                            uint8_t b1 = data[1];
-                            data += 2;
-
-                            uint16_t p0 = (uint16_t)((b0 << 8) | (b1 & 0xF0) | 0x0F);
-                            rowPtr[currX] = p0;
-                            currX++;
-                            if (currX == width) { currX = 0; currY++; }
+                if (op == 0x01) { // SKIP blocks
+                    uint16_t count = *(uint16_t*)data;
+                    data += 2;
+                    blkIdx += count;
+                } else if (op == 0x02) { // RAW 8x8 YUV420 blocks (96 bytes/block)
+                    uint16_t count = *(uint16_t*)data;
+                    data += 2;
+                    for (uint16_t k = 0; k < count && blkIdx < totalBlocks; k++, blkIdx++) {
+                        uint32_t bx = (blkIdx % blocksX) * 8;
+                        uint32_t by = (blkIdx / blocksX) * 8;
+                        uint32_t cx = bx >> 1;
+                        uint32_t cy = by >> 1;
+                        for (int r = 0; r < 8; r++) {
+                            memcpy(dstY + (by + r) * width + bx, data + r * 8, 8);
+                        }
+                        data += 64;
+                        for (int r = 0; r < 4; r++) {
+                            memcpy(dstU + (cy + r) * halfW + cx, data + r * 4, 4);
+                        }
+                        data += 16;
+                        for (int r = 0; r < 4; r++) {
+                            memcpy(dstV + (cy + r) * halfW + cx, data + r * 4, 4);
+                        }
+                        data += 16;
+                    }
+                } else if (op == 0x03) { // MOTION blocks (count, dx, dy)
+                    uint8_t count = *data++;
+                    int8_t dx = (int8_t)*data++;
+                    int8_t dy = (int8_t)*data++;
+                    for (uint8_t k = 0; k < count && blkIdx < totalBlocks; k++, blkIdx++) {
+                        int bx = (int)((blkIdx % blocksX) * 8);
+                        int by = (int)((blkIdx / blocksX) * 8);
+                        int sx = std::max(0, std::min((int)width - 8, bx + (int)dx));
+                        int sy = std::max(0, std::min((int)height - 8, by + (int)dy));
+                        for (int r = 0; r < 8; r++) {
+                            memcpy(dstY + (by + r) * width + bx, prevY + (sy + r) * width + sx, 8);
+                        }
+                        int cx = bx >> 1, cy = by >> 1;
+                        int scx = sx >> 1, scy = sy >> 1;
+                        for (int r = 0; r < 4; r++) {
+                            memcpy(dstU + (cy + r) * halfW + cx, prevU + (scy + r) * halfW + scx, 4);
+                            memcpy(dstV + (cy + r) * halfW + cx, prevV + (scy + r) * halfW + scx, 4);
                         }
                     }
-                } else { // 16-bit per pixel formats (RGB565) - Fast strided unpack without inner software division
-                    uint32_t copied = 0;
-                    while (copied < count) {
-                        uint32_t spaceInRow = width - currX;
-                        uint32_t chunk = std::min((uint32_t)(count - copied), spaceInRow);
-
-                        uint16_t* rowPtr = destBase + (currY << 9) + currX;
-                        const uint16_t* srcPtr = (const uint16_t*)(data + (copied * 2));
-
-                        if (chunk == 1) {
-                            rowPtr[0] = srcPtr[0];
-                        } else if (chunk == 2) {
-                            rowPtr[0] = srcPtr[0];
-                            rowPtr[1] = srcPtr[1];
-                        } else if (chunk == 3) {
-                            rowPtr[0] = srcPtr[0];
-                            rowPtr[1] = srcPtr[1];
-                            rowPtr[2] = srcPtr[2];
-                        } else if (chunk == 4) {
-                            rowPtr[0] = srcPtr[0];
-                            rowPtr[1] = srcPtr[1];
-                            rowPtr[2] = srcPtr[2];
-                            rowPtr[3] = srcPtr[3];
-                        } else {
-                            memcpy(rowPtr, srcPtr, chunk * 2);
-                        }
-
-                        copied += chunk;
-                        currX += chunk;
-                        if (currX >= width) {
-                            currX = 0;
-                            currY++;
-                        }
-                    }
-                    data += count * 2;
+                } else {
+                    break;
                 }
             }
-        }
 
-        // Flush CPU cache in decoder thread (Core 1) so main thread GPU transfer is immediate
-        GSPGPU_FlushDataCache(destBase, PADDED_WIDTH * height * 2);
+            GSPGPU_FlushDataCache(destBase, totalBytes);
+        } else if (format == 3) { // Planar YUV420 (Y + U + V contiguous)
+            uint8_t* dstBytes = (uint8_t*)destBase;
+            uint32_t uSize = (uint32_t)(width / 2) * (height / 2);
+            uint32_t totalBytes = (uint32_t)width * height + uSize * 2;
+            uint32_t pos = 0;
+
+            while (data < end) {
+                uint8_t op = *data++;
+                if (op == 0x00) break;
+
+                if (op == 0x01) {
+                    uint16_t count = *(uint16_t*)data;
+                    data += 2;
+                    pos += count;
+                } else if (op == 0x02) {
+                    uint16_t count = *(uint16_t*)data;
+                    data += 2;
+                    if (pos + count <= totalBytes) {
+                        memcpy(dstBytes + pos, data, count);
+                    }
+                    pos += count;
+                    data += count;
+                }
+            }
+
+            GSPGPU_FlushDataCache(destBase, totalBytes);
+        } else {
+            // Fast Direct-Strided RLE Opcode Unpacker with zero per-chunk software division
+            uint32_t currX = 0;
+            uint32_t currY = 0;
+
+            while (data < end) {
+                uint8_t op = *data++;
+                if (op == 0x00) break; // End of frame
+
+                if (op == 0x01) { // SKIP - fast subtraction loop, zero division cycles
+                    uint16_t count = *(uint16_t*)data;
+                    data += 2;
+                    currX += count;
+                    while (currX >= width) {
+                        currX -= width;
+                        currY++;
+                    }
+                } else if (op == 0x02) { // COPY
+                    uint16_t count = *(uint16_t*)data;
+                    data += 2;
+
+                    if (format == 1) { // RGB444 packed (12-bit / 1.5 bytes per pixel)
+                        for (uint32_t k = 0; k < count; k += 2) {
+                            uint16_t* rowPtr = destBase + (currY << 9);
+                            if (k + 1 < count) { // Pair of pixels (3 bytes -> 2 GPU_RGBA4 pixels)
+                                uint8_t b0 = data[0];
+                                uint8_t b1 = data[1];
+                                uint8_t b2 = data[2];
+                                data += 3;
+
+                                uint16_t p0 = (uint16_t)((b0 << 8) | (b1 & 0xF0) | 0x0F);
+                                uint16_t p1 = (uint16_t)(((b1 & 0x0F) << 12) | (b2 << 4) | 0x0F);
+
+                                rowPtr[currX] = p0;
+                                currX++;
+                                if (currX == width) { currX = 0; currY++; }
+
+                                rowPtr = destBase + (currY << 9);
+                                rowPtr[currX] = p1;
+                                currX++;
+                                if (currX == width) { currX = 0; currY++; }
+                            } else { // Single trailing odd pixel (2 bytes -> 1 GPU_RGBA4 pixel)
+                                uint8_t b0 = data[0];
+                                uint8_t b1 = data[1];
+                                data += 2;
+
+                                uint16_t p0 = (uint16_t)((b0 << 8) | (b1 & 0xF0) | 0x0F);
+                                rowPtr[currX] = p0;
+                                currX++;
+                                if (currX == width) { currX = 0; currY++; }
+                            }
+                        }
+                    } else if (format == 2) { // RGB888 (24-bit BGR)
+                        uint8_t* destBytes = (uint8_t*)destBase;
+                        uint32_t copied = 0;
+                        while (copied < count) {
+                            uint32_t spaceInRow = width - currX;
+                            uint32_t chunk = std::min((uint32_t)(count - copied), spaceInRow);
+
+                            uint8_t* rowPtr = destBytes + ((currY << 9) + currX) * 3;
+                            const uint8_t* srcPtr = data + (copied * 3);
+                            memcpy(rowPtr, srcPtr, chunk * 3);
+
+                            copied += chunk;
+                            currX += chunk;
+                            if (currX >= width) {
+                                currX = 0;
+                                currY++;
+                            }
+                        }
+                        data += count * 3;
+                    } else { // 16-bit per pixel formats (RGB565) - Fast strided unpack without inner software division
+                        uint32_t copied = 0;
+                        while (copied < count) {
+                            uint32_t spaceInRow = width - currX;
+                            uint32_t chunk = std::min((uint32_t)(count - copied), spaceInRow);
+
+                            uint16_t* rowPtr = destBase + (currY << 9) + currX;
+                            const uint16_t* srcPtr = (const uint16_t*)(data + (copied * 2));
+
+                            if (chunk == 1) {
+                                rowPtr[0] = srcPtr[0];
+                            } else if (chunk == 2) {
+                                rowPtr[0] = srcPtr[0];
+                                rowPtr[1] = srcPtr[1];
+                            } else if (chunk == 3) {
+                                rowPtr[0] = srcPtr[0];
+                                rowPtr[1] = srcPtr[1];
+                                rowPtr[2] = srcPtr[2];
+                            } else if (chunk == 4) {
+                                rowPtr[0] = srcPtr[0];
+                                rowPtr[1] = srcPtr[1];
+                                rowPtr[2] = srcPtr[2];
+                                rowPtr[3] = srcPtr[3];
+                            } else {
+                                memcpy(rowPtr, srcPtr, chunk * 2);
+                            }
+
+                            copied += chunk;
+                            currX += chunk;
+                            if (currX >= width) {
+                                currX = 0;
+                                currY++;
+                            }
+                        }
+                        data += count * 2;
+                    }
+                }
+            }
+
+            // Flush CPU cache in decoder thread (Core 1) so main thread GPU transfer is immediate
+            GSPGPU_FlushDataCache(destBase, PADDED_WIDTH * height * bpp);
+        }
 
         ringFrameIds[writeIdx] = currentFrame;
 
@@ -441,6 +792,47 @@ void SnakyDecoder::decodeChunk() {
     } else {
         fseek(file, size, SEEK_CUR);
     }
+}
+
+bool SnakyDecoder::convertYUV420ToRGB565Tex(const uint8_t* yuvBuf, C3D_Tex* dstTex) {
+    if (!yuvBuf || !dstTex || !dstTex->data || width == 0 || height == 0) return false;
+    if (!y2rInitialized || (width % 8) != 0 || (height % 8) != 0) return false;
+
+    uint32_t ySize = (uint32_t)width * height;
+    uint32_t uSize = (uint32_t)(width / 2) * (height / 2);
+    const uint8_t* yPtr = yuvBuf;
+    const uint8_t* uPtr = yPtr + ySize;
+    const uint8_t* vPtr = uPtr + uSize;
+
+    Y2RU_ConversionParams params;
+    memset(&params, 0, sizeof(params));
+    params.input_format = INPUT_YUV420_INDIV_8;
+    params.output_format = OUTPUT_RGB_16_565;
+    params.rotation = ROTATION_NONE;
+    params.block_alignment = BLOCK_8_BY_8;
+    params.input_line_width = width;
+    params.input_lines = height;
+    params.standard_coefficient = COEFFICIENT_ITU_R_BT_601;
+    params.alpha = 0xFF;
+
+    Y2RU_SetConversionParams(&params);
+    Y2RU_SetTransferEndInterrupt(true);
+    Y2RU_SetSendingY(yPtr, ySize, width, 0);
+    Y2RU_SetSendingU(uPtr, uSize, width / 2, 0);
+    Y2RU_SetSendingV(vPtr, uSize, width / 2, 0);
+    Y2RU_SetReceiving(dstTex->data, width * height * 2, width * 8 * 2, (PADDED_WIDTH - width) * 8 * 2);
+    Y2RU_StartConversion();
+
+    if (y2rEndEvent) {
+        svcWaitSynchronization(y2rEndEvent, 50000000ULL);
+    } else {
+        bool busy = true;
+        while (busy) {
+            Y2RU_IsBusyConversion(&busy);
+            if (busy) svcSleepThread(50000);
+        }
+    }
+    return true;
 }
 
 void SnakyDecoder::threadMain(void* arg) {

@@ -5,6 +5,10 @@ import subprocess
 import wave
 import io
 import array
+import shutil
+import urllib.request
+import zipfile
+import tempfile
 
 IMA_INDEX_TABLE = (-1, -1, -1, -1, 2, 4, 6, 8)
 IMA_STEP_TABLE = (
@@ -16,15 +20,75 @@ IMA_STEP_TABLE = (
     12635, 13899, 15289, 16818, 18500, 20350, 22385, 24623, 27086, 29794, 32767
 )
 
+FFMPEG_ESSENTIALS_URL = "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip"
+
+def ensure_ffmpeg(interactive=True):
+    script_dir = os.path.dirname(os.path.abspath(__file__))
+    root_dir = os.path.abspath(os.path.join(script_dir, ".."))
+    root_ffmpeg = os.path.join(root_dir, "ffmpeg.exe")
+    if os.path.exists(root_ffmpeg):
+        return root_ffmpeg
+    sys_ffmpeg = shutil.which("ffmpeg")
+    if sys_ffmpeg:
+        return sys_ffmpeg
+
+    if not interactive:
+        return None
+
+    print("")
+    print("[!] ffmpeg.exe was not found in the SnakeEngine root directory.")
+    print("    It is required to convert audio (.adp) and video (.snks) assets.")
+    try:
+        ans = input("    Download ffmpeg.exe automatically and continue? [Y/n]: ").strip().lower()
+    except EOFError:
+        ans = "n"
+
+    if ans not in ("", "y", "yes", "s", "si"):
+        print("Aborted, start diggin in your butt twin. Place ffmpeg.exe in the SnakeEngine root directory and retry.")
+        sys.exit(1)
+
+    tmp_zip = os.path.join(tempfile.gettempdir(), "snakeengine_ffmpeg_tmp.zip")
+    try:
+        print(f"Downloading FFmpeg from {FFMPEG_ESSENTIALS_URL} ...")
+        def _reporthook(block_num, block_size, total_size):
+            if total_size > 0:
+                pct = min(100, int(block_num * block_size * 100 / total_size))
+                sys.stdout.write(f"\r    Progress: {pct}%")
+                sys.stdout.flush()
+
+        urllib.request.urlretrieve(FFMPEG_ESSENTIALS_URL, tmp_zip, _reporthook)
+        print("\n    Extracting ffmpeg.exe...")
+        extracted = False
+        with zipfile.ZipFile(tmp_zip, "r") as zf:
+            for member in zf.namelist():
+                if member.lower().endswith("/bin/ffmpeg.exe") or member.lower() == "ffmpeg.exe":
+                    with zf.open(member) as src, open(root_ffmpeg, "wb") as dst:
+                        shutil.copyfileobj(src, dst)
+                    extracted = True
+                    break
+        if not extracted or not os.path.exists(root_ffmpeg):
+            raise RuntimeError("bin/ffmpeg.exe not found inside downloaded archive.")
+        print(f"    Saved to {root_ffmpeg}. Retrying build...\n")
+        return root_ffmpeg
+    except Exception as exc:
+        print(f"\n[ERROR] Failed to download ffmpeg.exe: {exc}")
+        sys.exit(1)
+    finally:
+        if os.path.exists(tmp_zip):
+            try:
+                os.remove(tmp_zip)
+            except OSError:
+                pass
+
 def find_ffmpeg():
     script_dir = os.path.dirname(os.path.abspath(__file__))
-    repo_ffmpeg = os.path.join(script_dir, "SnakeTools", "source", "bin", "ffmpeg.exe")
-    if os.path.exists(repo_ffmpeg):
-        return repo_ffmpeg
-    repo_ffmpeg_alt = os.path.join(script_dir, "..", "tools", "SnakeTools", "source", "bin", "ffmpeg.exe")
-    if os.path.exists(repo_ffmpeg_alt):
-        return os.path.abspath(repo_ffmpeg_alt)
-    return "ffmpeg"
+    root_ffmpeg = os.path.abspath(os.path.join(script_dir, "..", "ffmpeg.exe"))
+    if os.path.exists(root_ffmpeg):
+        return root_ffmpeg
+    sys_ffmpeg = shutil.which("ffmpeg")
+    if sys_ffmpeg:
+        return sys_ffmpeg
+    return ensure_ffmpeg(interactive=True)
 
 def decode_audio_to_pcm(in_path, target_sr, channels=None):
     ffmpeg = find_ffmpeg()
@@ -108,8 +172,8 @@ def encode_channel(samples):
 
     return out_bytes[:b_idx]
 
-def convert_ogg_to_adp(in_path, out_path, target_sr=44100):
-    wav_bytes = decode_audio_to_pcm(in_path, target_sr)
+def convert_ogg_to_adp(in_path, out_path, target_sr=44100, target_channels=None):
+    wav_bytes = decode_audio_to_pcm(in_path, target_sr, target_channels)
     
     with wave.open(io.BytesIO(wav_bytes), 'rb') as wf:
         channels = wf.getnchannels()
@@ -179,10 +243,34 @@ def convert_ogg_to_adp(in_path, out_path, target_sr=44100):
                 pass
 
 if __name__ == '__main__':
+    if len(sys.argv) >= 2 and sys.argv[1] == '--ensure-ffmpeg':
+        ensure_ffmpeg(interactive=True)
+        sys.exit(0)
     if len(sys.argv) < 3:
-        print("Usage: python ogg2adp.py <input.ogg> <output.adp> [sample_rate]")
+        print("Usage: python ogg2adp.py <input.ogg|input.adps> <output.adp> [sample_rate]")
         sys.exit(1)
     in_file = sys.argv[1]
     out_file = sys.argv[2]
     sr = int(sys.argv[3]) if len(sys.argv) > 3 else 44100
-    convert_ogg_to_adp(in_file, out_file, sr)
+    ch = None
+    if in_file.lower().endswith('.adps'):
+        base = os.path.splitext(in_file)[0]
+        for ext in ('.ogg', '.wav'):
+            cand = base + ext
+            if os.path.exists(cand):
+                audio_file = cand
+                break
+        else:
+            print(f"Error: companion audio not found for {in_file}")
+            sys.exit(1)
+        with open(in_file, 'r', encoding='utf-8', errors='ignore') as f:
+            for line in f:
+                line = line.split('#', 1)[0].strip()
+                if ':' in line:
+                    k, v = [p.strip().lower() for p in line.split(':', 1)]
+                    if k == 'rate' and v.isdigit():
+                        sr = int(v)
+                    elif k == 'channels' and v.isdigit():
+                        ch = int(v)
+        in_file = audio_file
+    convert_ogg_to_adp(in_file, out_file, sr, ch)

@@ -1,5 +1,7 @@
 #include "ModsMenuState.hpp"
+#include "../backend/savedata/OptionManager.hpp"
 #include "MainMenuState.hpp"
+#include "InitState.hpp"
 #include "AssetConverterState.hpp"
 #include "AdpcmEncoder.hpp"
 #include "../backend/AudioEngine.hpp"
@@ -145,6 +147,14 @@ void ModsMenuState::init() {
         btnDone.frame          = doneFrame;     btnDone.hasValue          = (doneFrame.tex != nullptr);
     }
 
+    LightLock_Init(&iconLock);
+    LightEvent_Init(&iconEvent, RESET_ONESHOT);
+    iconThreadRunning = true;
+    iconThread = threadCreate(iconThreadMain, this, 32 * 1024, 0x33, 1, false);
+    if (!iconThread) {
+        iconThread = threadCreate(iconThreadMain, this, 32 * 1024, 0x33, -2, false);
+    }
+
     lastSelectedCheck = -1;
     cacheDisplayInfo();
     updateIconWindow();
@@ -199,10 +209,85 @@ static void freeIconEntry(ModIconEntry& entry) {
 }
 
 void ModsMenuState::reloadIcons() {
+    LightLock_Lock(&iconLock);
+    pendingIconFolders.clear();
+    pendingIconSet.clear();
+    for (auto& item : readyIconQueue) {
+        Paths_freeAsyncPayload(item.second);
+    }
+    readyIconQueue.clear();
+    LightLock_Unlock(&iconLock);
+
     for (auto& pair : modIconCache) {
         freeIconEntry(pair.second);
     }
     modIconCache.clear();
+}
+
+void ModsMenuState::enqueueModIcon(int idx) {
+    auto& mods = getActiveList();
+    if (idx < 0 || idx >= (int)mods.size()) return;
+    const std::string& folder = mods[idx].folder;
+    if (modIconCache.count(folder) > 0) return;
+
+    LightLock_Lock(&iconLock);
+    if (pendingIconSet.count(folder) == 0) {
+        pendingIconSet.insert(folder);
+        pendingIconFolders.push_back(folder);
+        LightEvent_Signal(&iconEvent);
+    }
+    LightLock_Unlock(&iconLock);
+}
+
+void ModsMenuState::iconThreadMain(void* arg) {
+    ModsMenuState* state = (ModsMenuState*)arg;
+    while (state->iconThreadRunning) {
+        std::string folder;
+        LightLock_Lock(&state->iconLock);
+        if (state->pendingIconFolders.empty()) {
+            LightLock_Unlock(&state->iconLock);
+            LightEvent_Wait(&state->iconEvent);
+            continue;
+        }
+        folder = state->pendingIconFolders.front();
+        state->pendingIconFolders.pop_front();
+        LightLock_Unlock(&state->iconLock);
+
+        if (!state->iconThreadRunning) break;
+
+        std::string targetPath;
+        auto cit = state->iconPathCache.find(folder);
+        if (cit != state->iconPathCache.end()) {
+            targetPath = cit->second;
+        } else {
+            std::string basePath = std::string("sdmc:/SnakeEngine/") + folder + "/pack";
+            const std::string candidates[3] = { basePath + ".rawtex", basePath + ".t3x", basePath + ".png" };
+            for (const auto& cand : candidates) {
+                if (!state->iconThreadRunning) break;
+                if (Paths::fileExists(cand)) {
+                    targetPath = cand;
+                    break;
+                }
+            }
+            state->iconPathCache[folder] = targetPath;
+        }
+
+        AsyncTexPayload payload;
+        if (!targetPath.empty() && state->iconThreadRunning) {
+            Paths_decodeTextureAsync(targetPath.c_str(), payload);
+        }
+
+        LightLock_Lock(&state->iconLock);
+        state->pendingIconSet.erase(folder);
+        if (state->iconThreadRunning) {
+            state->readyIconQueue.push_back({folder, payload});
+        } else {
+            Paths_freeAsyncPayload(payload);
+        }
+        LightLock_Unlock(&state->iconLock);
+
+        svcSleepThread(500000LL);
+    }
 }
 
 void ModsMenuState::updateIconWindow() {
@@ -213,13 +298,11 @@ void ModsMenuState::updateIconWindow() {
     int minWindow = std::max(0, curSelected - 2);
     int maxWindow = std::min(totalMods - 1, curSelected + 5);
 
-    // 1. Collect set of active mod folder names within window [curSelected - 2, curSelected + 5]
     std::unordered_set<std::string> activeFolders;
     for (int i = minWindow; i <= maxWindow; i++) {
         activeFolders.insert(mods[i].folder);
     }
 
-    // 2. Evict and free any loaded icons outside of the sliding window
     for (auto it = modIconCache.begin(); it != modIconCache.end(); ) {
         if (!it->first.empty() && activeFolders.find(it->first) == activeFolders.end()) {
             freeIconEntry(it->second);
@@ -229,19 +312,14 @@ void ModsMenuState::updateIconWindow() {
         }
     }
 
-    // 3. Preload icons in priority order: curSelected, 5 ahead, 2 behind
-    getModIcon(curSelected);
+    enqueueModIcon(curSelected);
     for (int delta = 1; delta <= 5; delta++) {
         int idx = curSelected + delta;
-        if (idx <= maxWindow) {
-            getModIcon(idx);
-        }
+        if (idx <= maxWindow) enqueueModIcon(idx);
     }
     for (int delta = 1; delta <= 2; delta++) {
         int idx = curSelected - delta;
-        if (idx >= minWindow) {
-            getModIcon(idx);
-        }
+        if (idx >= minWindow) enqueueModIcon(idx);
     }
 }
 
@@ -285,151 +363,47 @@ C2D_Image ModsMenuState::getModIcon(int idx) {
         modIconCache[folder].lastAccessFrame = cacheFrameCount;
         return modIconCache[folder].image;
     }
-
-    std::string basePath = std::string("sdmc:/SnakeEngine/") + folder + "/pack";
-    std::string rawPath = basePath + ".rawtex";
-    std::string t3xPath = basePath + ".t3x";
-    std::string pngPath = basePath + ".png";
-
-    std::string targetPath = "";
-    bool isPng = false;
-    bool isT3x = false;
-    bool isRaw = false;
-
-    if (Paths::fileExists(rawPath)) {
-        targetPath = rawPath;
-        isRaw = true;
-    } else if (Paths::fileExists(t3xPath)) {
-        targetPath = t3xPath;
-        isT3x = true;
-    } else if (Paths::fileExists(pngPath)) {
-        targetPath = pngPath;
-        isPng = true;
-    }
-
-    if (targetPath.empty()) {
-        ModIconEntry fallbackEntry;
-        fallbackEntry.image = getFallbackIcon();
-        fallbackEntry.lastAccessFrame = cacheFrameCount;
-        // Don't enforce LRU heavily on fallbacks since they share the same texture, but we add it to cache to avoid SD checks
-        modIconCache[folder] = fallbackEntry;
-        return fallbackEntry.image;
-    }
-
-    ModIconEntry entry;
-    entry.lastAccessFrame = cacheFrameCount;
-
-    if (isRaw) {
-        FILE* f = fopen(targetPath.c_str(), "rb");
-        if (f) {
-            RawTexHeader header;
-            if (fread(&header, sizeof(RawTexHeader), 1, f) == 1 && strncmp(header.magic, "RWTX", 4) == 0) {
-                entry.manualTex = new C3D_Tex();
-                if (C3D_TexInit(entry.manualTex, header.width, header.height, GPU_RGBA8)) {
-                    C3D_TexSetFilter(entry.manualTex, GPU_LINEAR, GPU_LINEAR);
-                    
-                    size_t dataSize = (size_t)header.width * header.height * 4;
-                    void* data = linearAlloc(dataSize);
-                    if (data) {
-                        fread(data, dataSize, 1, f);
-                        C3D_TexUpload(entry.manualTex, data);
-                        C3D_TexFlush(entry.manualTex);
-                        linearFree(data);
-                        
-                        entry.manualSub = new Tex3DS_SubTexture();
-                        entry.manualSub->width = header.origW; entry.manualSub->height = header.origH;
-                        entry.manualSub->left = 0.0f; entry.manualSub->top = 1.0f;
-                        entry.manualSub->right = (float)header.origW / header.width;
-                        entry.manualSub->bottom = 1.0f - ((float)header.origH / header.height);
-                        
-                        entry.image = {entry.manualTex, entry.manualSub};
-                    } else {
-                        delete entry.manualTex;
-                        entry.manualTex = nullptr;
-                    }
-                } else {
-                    delete entry.manualTex;
-                    entry.manualTex = nullptr;
-                }
-            }
-            fclose(f);
-        }
-    } else if (isT3x) {
-        entry.sheet = C2D_SpriteSheetLoad(targetPath.c_str());
-        if (entry.sheet) {
-            entry.image = C2D_SpriteSheetGetImage(entry.sheet, 0);
-        }
-    } else if (isPng) {
-        int w, h, c;
-        unsigned char* data = stbi_load(targetPath.c_str(), &w, &h, &c, 4);
-        if (data) {
-            int pw = 1, ph = 1;
-            while(pw < w) pw *= 2;
-            while(ph < h) ph *= 2;
-
-            entry.manualTex = new C3D_Tex();
-            if (C3D_TexInit(entry.manualTex, pw, ph, GPU_RGBA8)) {
-                C3D_TexSetFilter(entry.manualTex, GPU_LINEAR, GPU_LINEAR);
-                
-                uint32_t* swizzled = (uint32_t*)linearAlloc(pw * ph * 4);
-                if (swizzled) {
-                    memset(swizzled, 0, pw * ph * 4);
-                    
-                    for(int y=0; y<h; y++) {
-                        for(int x=0; x<w; x++) {
-                            int src = (y*w+x)*4;
-                            uint32_t px = (data[src]<<24)|(data[src+1]<<16)|(data[src+2]<<8)|data[src+3];
-                            uint32_t i = (x & 7) | ((y & 7) << 8);
-                            i = (i ^ (i << 2)) & 0x1313;
-                            i = (i ^ (i << 1)) & 0x1515;
-                            
-                            uint32_t tx = x >> 3;
-                            uint32_t ty = y >> 3;
-                            uint32_t tile_start = (ty * (pw >> 3) + tx) << 6;
-                            uint32_t local_idx = (i & 0xFF) | (((i >> 8) & 0xFF) << 1);
-                            
-                            swizzled[tile_start + local_idx] = px;
-                        }
-                    }
-                    C3D_TexUpload(entry.manualTex, swizzled);
-                    C3D_TexFlush(entry.manualTex);
-                    linearFree(swizzled);
-
-                    entry.manualSub = new Tex3DS_SubTexture();
-                    entry.manualSub->width = w; entry.manualSub->height = h;
-                    entry.manualSub->left = 0.0f; entry.manualSub->top = 1.0f;
-                    entry.manualSub->right = (float)w / pw; entry.manualSub->bottom = 1.0f - ((float)h / ph);
-
-                    entry.image = {entry.manualTex, entry.manualSub};
-                } else {
-                    delete entry.manualTex;
-                    entry.manualTex = nullptr;
-                }
-            } else {
-                delete entry.manualTex;
-                entry.manualTex = nullptr;
-            }
-            stbi_image_free(data);
-        }
-    }
-
-    if (entry.image.tex != nullptr) {
-        enforceLRUCache(modIconCache, 10); // Max 10 loaded icons in RAM at a time
-        modIconCache[folder] = entry;
-        return entry.image;
-    }
-
-    ModIconEntry fallbackEntry;
-    fallbackEntry.image = getFallbackIcon();
-    fallbackEntry.lastAccessFrame = cacheFrameCount;
-    modIconCache[folder] = fallbackEntry;
-    return fallbackEntry.image;
+    return getFallbackIcon();
 }
+
 
 void ModsMenuState::update(float dt) {
     cacheFrameCount++;
     textScrollTime += dt;
     loadingAngle += dt * 3.14159f * 2.0f;
+
+    // Upload max 1 mod icon per frame from background thread
+    {
+        std::string readyFolder;
+        AsyncTexPayload readyPayload;
+        bool hasReady = false;
+        LightLock_Lock(&iconLock);
+        if (!readyIconQueue.empty()) {
+            readyFolder = readyIconQueue.front().first;
+            readyPayload = readyIconQueue.front().second;
+            readyIconQueue.pop_front();
+            hasReady = true;
+        }
+        LightLock_Unlock(&iconLock);
+
+        if (hasReady) {
+            ModIconEntry entry;
+            entry.lastAccessFrame = cacheFrameCount;
+            entry.sheet = Paths_uploadTextureAsync(readyPayload);
+            if (entry.sheet) {
+                entry.image = C2D_SpriteSheetGetImage(entry.sheet, 0);
+                if (entry.image.tex) C3D_TexSetFilter(entry.image.tex, GPU_LINEAR, GPU_LINEAR);
+            }
+            if (entry.image.tex == nullptr) {
+                freeIconEntry(entry);
+                entry.image = getFallbackIcon();
+            }
+            if (modIconCache.count(readyFolder)) {
+                freeIconEntry(modIconCache[readyFolder]);
+            }
+            modIconCache[readyFolder] = entry;
+        }
+    }
     if (btnAnimTimer > 0.0f) btnAnimTimer -= dt;
     gridOffset += dt * 32.0f;
     u32 kDown = hidKeysDown();
@@ -500,17 +474,21 @@ void ModsMenuState::update(float dt) {
     if (keyJustPressed(KEY_B)) {
         AudioEngine::playSound("romfs:/preload/sounds/cancelMenu.adp", 0.7f);
         ModHandler::get().saveConfig();
-        WeekData::weeksLoaded.clear();
-        WeekData::weeksList.clear();
-        switchState(new MainMenuState());
+        if (modsChanged) {
+            WeekData::weeksLoaded.clear();
+            WeekData::weeksList.clear();
+            switchState(new InitState());
+        } else {
+            switchState(new MainMenuState());
+        }
         return;
-
     }
 
     // Toggle active state for SD mods (Default content item at mods.size() cannot be disabled)
     if ((kDown & KEY_A) || (kDown & KEY_X)) {
         if (curSelected >= 0 && curSelected < (int)mods.size()) {
             mods[curSelected].active = !mods[curSelected].active;
+            modsChanged = true;
             ModHandler::get().saveConfig();
 
             AudioEngine::playSound("romfs:/preload/sounds/confirmMenu.adp", 0.7f);
@@ -523,10 +501,12 @@ void ModsMenuState::update(float dt) {
     if (kDown & KEY_Y) {
         if (curSelected > 0 && curSelected < (int)mods.size()) {
             ModHandler::get().reorderMod(curSelected, curSelected - 1);
+            modsChanged = true;
             curSelected--;
             cacheDisplayInfo();
             reloadIcons();
-            updateIconWindow();
+            iconDebounceTimer = 0.10f;
+            iconLoadPending = true;
             AudioEngine::playSound("romfs:/preload/sounds/scrollMenu.adp", 0.7f);
             touchedBtnIdx = 2;
             btnAnimTimer = 0.15f;
@@ -535,7 +515,15 @@ void ModsMenuState::update(float dt) {
 
     if (curSelected != lastSelectedCheck) {
         lastSelectedCheck = curSelected;
-        updateIconWindow();
+        iconDebounceTimer = 0.10f;
+        iconLoadPending = true;
+    }
+    if (iconLoadPending) {
+        iconDebounceTimer -= dt;
+        if (iconDebounceTimer <= 0.0f) {
+            iconLoadPending = false;
+            updateIconWindow();
+        }
     }
 
     lerpSelected += (curSelected - lerpSelected) * (1.0f - exp2f(-10.0f * dt));
@@ -574,7 +562,13 @@ void ModsMenuState::update(float dt) {
             btnAnimTimer = 0.15f;
             AudioEngine::playSound("romfs:/preload/sounds/cancelMenu.adp", 0.7f);
             ModHandler::get().saveConfig();
-            switchState(new MainMenuState());
+            if (modsChanged) {
+                WeekData::weeksLoaded.clear();
+                WeekData::weeksList.clear();
+                switchState(new InitState());
+            } else {
+                switchState(new MainMenuState());
+            }
             return;
         }
 
@@ -584,10 +578,12 @@ void ModsMenuState::update(float dt) {
             btnAnimTimer = 0.15f;
             if (curSelected > 0 && curSelected < (int)mods.size()) {
                 ModHandler::get().reorderMod(curSelected, curSelected - 1);
+                modsChanged = true;
                 curSelected--;
                 cacheDisplayInfo();
                 reloadIcons();
-                updateIconWindow();
+                iconDebounceTimer = 0.10f;
+                iconLoadPending = true;
                 AudioEngine::playSound("romfs:/preload/sounds/scrollMenu.adp", 0.7f);
             }
         }
@@ -596,10 +592,12 @@ void ModsMenuState::update(float dt) {
             btnAnimTimer = 0.15f;
             if (curSelected < (int)mods.size() - 1) {
                 ModHandler::get().reorderMod(curSelected, curSelected + 1);
+                modsChanged = true;
                 curSelected++;
                 cacheDisplayInfo();
                 reloadIcons();
-                updateIconWindow();
+                iconDebounceTimer = 0.10f;
+                iconLoadPending = true;
                 AudioEngine::playSound("romfs:/preload/sounds/scrollMenu.adp", 0.7f);
             }
         }
@@ -608,10 +606,12 @@ void ModsMenuState::update(float dt) {
             btnAnimTimer = 0.15f;
             if (curSelected > 0 && curSelected < (int)mods.size()) {
                 ModHandler::get().reorderMod(curSelected, 0);
+                modsChanged = true;
                 curSelected = 0;
                 cacheDisplayInfo();
                 reloadIcons();
-                updateIconWindow();
+                iconDebounceTimer = 0.10f;
+                iconLoadPending = true;
                 AudioEngine::playSound("romfs:/preload/sounds/scrollMenu.adp", 0.7f);
             }
         }
@@ -620,6 +620,7 @@ void ModsMenuState::update(float dt) {
             btnAnimTimer = 0.15f;
             if (curSelected < (int)mods.size()) {
                 mods[curSelected].active = !mods[curSelected].active;
+                modsChanged = true;
                 ModHandler::get().saveConfig();
 
                 AudioEngine::playSound("romfs:/preload/sounds/confirmMenu.adp", 0.7f);
@@ -874,8 +875,14 @@ void ModsMenuState::draw(C3D_RenderTarget* top, C3D_RenderTarget* bottom) {
 }
 
 void ModsMenuState::exitState() {
-    WeekData::weeksLoaded.clear();
-    WeekData::weeksList.clear();
+    iconThreadRunning = false;
+    LightEvent_Signal(&iconEvent);
+    if (iconThread) {
+        threadJoin(iconThread, 2000000000ULL);
+        threadFree(iconThread);
+        iconThread = nullptr;
+    }
+
     ModHandler::get().saveConfig();
     reloadIcons();
 

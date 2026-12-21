@@ -28,5 +28,39 @@
 		0,
 		0
 	],
-	"camera_speed": 1
+	"camera_speed": 1,
+	"objects": [
+		{
+			"type": "animatedSprite",
+			"name": "school",
+			"image": "school/schoolEVIL",
+			"x": 450,
+			"y": 524,
+			"scroll": [0.6, 0.9],
+			"scale": [6.0, 6.0],
+			"antialiasing": false,
+			"depth3D": -7.0,
+			"firstAnimation": "school",
+			"animations": [
+				{ "anim": "school", "name": "school", "fps": 0, "loop": false }
+			]
+		},
+		{
+			"type": "animatedSprite",
+			"name": "street",
+			"image": "school/schoolEVIL",
+			"x": 750,
+			"y": 660,
+			"scroll": [1.0, 1.0],
+			"scale": [6.0, 6.0],
+			"antialiasing": false,
+			"firstAnimation": "street",
+			"animations": [
+				{ "anim": "street", "name": "floor", "fps": 0, "loop": false }
+			]
+		},
+		{ "type": "gf" },
+		{ "type": "dad" },
+		{ "type": "boyfriend" }
+	]
 }

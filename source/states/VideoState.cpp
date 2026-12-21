@@ -45,11 +45,27 @@ VideoState::VideoState(const std::string& videoPath, MusicBeatState* nextState, 
 {
     std::string resolvedPath = videoPath;
     if (resolvedPath.find("romfs:/") != 0 && resolvedPath.find("sdmc:/") != 0) {
-        std::string videoName = resolvedPath;
-        if (videoName.size() < 6 || videoName.substr(videoName.size() - 6) != ".snaky") {
-            videoName += ".snaky";
+        std::string stem = resolvedPath;
+        bool hasSnaky = (stem.size() >= 6 && stem.substr(stem.size() - 6) == ".snaky");
+        bool hasMp4 = (stem.size() >= 4 && stem.substr(stem.size() - 4) == ".mp4");
+        if (hasSnaky) stem.resize(stem.size() - 6);
+        else if (hasMp4) stem.resize(stem.size() - 4);
+
+        std::string snakyCand = Paths::getPath(stem + ".snaky", "videos");
+        std::string mp4Cand = Paths::getPath(stem + ".mp4", "videos");
+        FILE* fTest = fopen(snakyCand.c_str(), "rb");
+        if (fTest) {
+            fclose(fTest);
+            resolvedPath = snakyCand;
+        } else {
+            FILE* fMp4 = fopen(mp4Cand.c_str(), "rb");
+            if (fMp4) {
+                fclose(fMp4);
+                resolvedPath = mp4Cand;
+            } else {
+                resolvedPath = hasMp4 ? mp4Cand : snakyCand;
+            }
         }
-        resolvedPath = Paths::getPath(videoName, "videos");
     }
     path = resolvedPath;
     tex[0].data = nullptr;
@@ -81,12 +97,13 @@ void VideoState::init() {
         return;
     }
 
-    GPU_TEXCOLOR texFmt = (decoder.getFormat() == 1) ? GPU_RGBA4 : GPU_RGB565;
+    GPU_TEXCOLOR texFmt = (decoder.getFormat() == 1) ? GPU_RGBA4 : (decoder.getFormat() == 2 ? GPU_RGB8 : GPU_RGB565);
     for (int i = 0; i < 2; i++) {
         C3D_TexInit(&tex[i], 512, 256, texFmt);
         C3D_TexSetFilter(&tex[i], GPU_LINEAR, GPU_NEAREST);
         if (tex[i].data) {
             memset(tex[i].data, 0, tex[i].size);
+            GSPGPU_FlushDataCache(tex[i].data, tex[i].size);
         }
     }
 
@@ -114,10 +131,17 @@ void VideoState::processGPUTransfer(uint16_t* frameBuf, int ringSlot) {
 
     currentTex = (currentTex + 1) % 2;
 
-    GX_TRANSFER_FORMAT transferFmt = (decoder.getFormat() == 1) ? GX_TRANSFER_FMT_RGBA4 : GX_TRANSFER_FMT_RGB565;
+    if (decoder.getFormat() == 3) {
+        decoder.convertYUV420ToRGB565Tex((const uint8_t*)frameBuf, &tex[currentTex]);
+        decoder.releaseFrame(ringSlot);
+        return;
+    }
+
+    GX_TRANSFER_FORMAT transferFmt = (decoder.getFormat() == 1) ? GX_TRANSFER_FMT_RGBA4 : (decoder.getFormat() == 2 ? GX_TRANSFER_FMT_RGB8 : GX_TRANSFER_FMT_RGB565);
 
     // Direct GPU DMA transfer from 512-pitch decoded buffer
-    GSPGPU_FlushDataCache(frameBuf, 512 * 256 * 2);
+    size_t bpp = (decoder.getFormat() == 2) ? 3 : 2;
+    GSPGPU_FlushDataCache(frameBuf, 512 * 256 * bpp);
     C3D_SyncDisplayTransfer(
         (u32*)frameBuf,             GX_BUFFER_DIM(512, 256),
         (u32*)tex[currentTex].data, GX_BUFFER_DIM(512, 256),

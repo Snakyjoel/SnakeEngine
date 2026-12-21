@@ -331,6 +331,14 @@ void CreditsState::init() {
         }
     }
     
+    LightLock_Init(&iconLock);
+    LightEvent_Init(&iconEvent, RESET_ONESHOT);
+    iconThreadRunning = true;
+    iconThread = threadCreate(iconThreadMain, this, 32 * 1024, 0x33, 1, false);
+    if (!iconThread) {
+        iconThread = threadCreate(iconThreadMain, this, 32 * 1024, 0x33, -2, false);
+    }
+
     updateIconCache();
 
     quanticoFont = C2D_FontLoad("romfs:/fonts/Quantico-Bold.bcfnt");
@@ -480,7 +488,7 @@ void CreditsState::loadModIcon(CreditsGroup& group) {
         int w, h, c;
         unsigned char* data = stbi_load(targetPath.c_str(), &w, &h, &c, 4);
         if (data) {
-            int pw = 1, ph = 1;
+            int pw = 8, ph = 8;
             while(pw < w) pw *= 2;
             while(ph < h) ph *= 2;
 
@@ -555,23 +563,126 @@ void CreditsState::freeModIcon(CreditsGroup& group) {
     group.iconLoaded = false;
 }
 
+void CreditsState::iconThreadMain(void* arg) {
+    CreditsState* state = (CreditsState*)arg;
+    while (state->iconThreadRunning) {
+        int idx = -1;
+        std::string modFolder;
+        LightLock_Lock(&state->iconLock);
+        if (state->pendingIconQueue.empty()) {
+            LightLock_Unlock(&state->iconLock);
+            LightEvent_Wait(&state->iconEvent);
+            continue;
+        }
+        idx = state->pendingIconQueue.front();
+        state->pendingIconQueue.pop_front();
+        if (idx >= 0 && idx < (int)state->groups.size()) {
+            modFolder = state->groups[idx].modFolder;
+        }
+        LightLock_Unlock(&state->iconLock);
+
+        if (!state->iconThreadRunning) break;
+        if (idx < 0 || modFolder.empty()) continue;
+
+        std::string targetPath;
+        auto cit = state->iconPathCache.find(modFolder);
+        if (cit != state->iconPathCache.end()) {
+            targetPath = cit->second;
+        } else {
+            std::string basePath = std::string("sdmc:/SnakeEngine/") + modFolder + "/pack";
+            const std::string candidates[4] = {
+                basePath + ".rawtex",
+                basePath + ".t3x",
+                basePath + ".png",
+                "romfs:/preload/images/menus/noIcon.png"
+            };
+            for (const auto& cand : candidates) {
+                if (!state->iconThreadRunning) break;
+                if (Paths::fileExists(cand)) {
+                    targetPath = cand;
+                    break;
+                }
+            }
+            state->iconPathCache[modFolder] = targetPath;
+        }
+
+        AsyncTexPayload payload;
+        if (!targetPath.empty() && state->iconThreadRunning) {
+            Paths_decodeTextureAsync(targetPath.c_str(), payload);
+        }
+
+        LightLock_Lock(&state->iconLock);
+        if (state->iconThreadRunning) {
+            state->readyIconQueue.push_back({idx, payload});
+        } else {
+            Paths_freeAsyncPayload(payload);
+        }
+        LightLock_Unlock(&state->iconLock);
+
+        svcSleepThread(500000LL);
+    }
+}
+
 void CreditsState::updateIconCache() {
     int count = (int)groups.size();
     if (count == 0) return;
 
+    bool signaled = false;
     for (int i = 0; i < count; i++) {
         if (groups[i].isMod) {
             float diff = (float)i - scrollPercent;
-            if (std::abs(diff) <= 5.8f) { // Sliding window caching
-                loadModIcon(groups[i]);
+            if (std::abs(diff) <= 5.8f) {
+                if (!groups[i].iconLoaded && !groups[i].iconLoading) {
+                    groups[i].iconLoading = true;
+                    LightLock_Lock(&iconLock);
+                    pendingIconQueue.push_back(i);
+                    LightLock_Unlock(&iconLock);
+                    signaled = true;
+                }
             } else {
                 freeModIcon(groups[i]);
             }
         }
     }
+    if (signaled) LightEvent_Signal(&iconEvent);
 }
 
 void CreditsState::update(float dt) {
+    loadingAngle += dt * 3.14159f * 2.0f;
+
+    // Upload max 1 mod icon per frame
+    {
+        int readyIdx = -1;
+        AsyncTexPayload readyPayload;
+        bool hasReady = false;
+        LightLock_Lock(&iconLock);
+        if (!readyIconQueue.empty()) {
+            readyIdx = readyIconQueue.front().first;
+            readyPayload = readyIconQueue.front().second;
+            readyIconQueue.pop_front();
+            hasReady = true;
+        }
+        LightLock_Unlock(&iconLock);
+
+        if (hasReady) {
+            if (readyIdx >= 0 && readyIdx < (int)groups.size() && groups[readyIdx].isMod) {
+                auto& grp = groups[readyIdx];
+                grp.iconLoading = false;
+                if (std::abs((float)readyIdx - scrollPercent) <= 5.8f) {
+                    grp.modSheet = Paths_uploadTextureAsync(readyPayload);
+                    if (grp.modSheet) {
+                        grp.modIcon = C2D_SpriteSheetGetImage(grp.modSheet, 0);
+                        if (grp.modIcon.tex) C3D_TexSetFilter(grp.modIcon.tex, GPU_LINEAR, GPU_LINEAR);
+                    }
+                    grp.iconLoaded = true;
+                } else {
+                    Paths_freeAsyncPayload(readyPayload);
+                }
+            } else {
+                Paths_freeAsyncPayload(readyPayload);
+            }
+        }
+    }
     u32 kDown = hidKeysDown();
     u32 kHeld = hidKeysHeld();
     int count = (int)groups.size();
@@ -650,7 +761,18 @@ void CreditsState::update(float dt) {
 
     if (count > 0) {
         scrollPercent += ((float)curSelected - scrollPercent) * 12.0f * dt;
-        updateIconCache();
+        if (curSelected != lastSelectedCheck) {
+            lastSelectedCheck = curSelected;
+            iconDebounceTimer = 0.10f;
+            iconLoadPending = true;
+        }
+        if (iconLoadPending) {
+            iconDebounceTimer -= dt;
+            if (iconDebounceTimer <= 0.0f) {
+                iconLoadPending = false;
+                updateIconCache();
+            }
+        }
     }
     textScrollTime += dt;
 }
@@ -914,9 +1036,12 @@ void CreditsState::draw(C3D_RenderTarget* top, C3D_RenderTarget* bottom) {
                 const Frame* frame = nullptr;
                 
                 if (gp.isMod) {
-                    if (gp.iconLoaded && gp.modIcon.tex) {
+                    if (gp.iconLoaded) {
+                        if (!gp.modIcon.tex) return;
                         img = gp.modIcon;
                     } else {
+                        drawRotatedRect(x, y, 20.0f * scale, 20.0f * scale, loadingAngle,
+                                        C2D_Color32(255, 255, 255, (u8)(alpha * 255.0f)), 0.5f);
                         return;
                     }
                 } else {
@@ -1126,6 +1251,22 @@ void CreditsState::draw(C3D_RenderTarget* top, C3D_RenderTarget* bottom) {
 }
 
 void CreditsState::exitState() {
+    iconThreadRunning = false;
+    LightEvent_Signal(&iconEvent);
+    if (iconThread) {
+        threadJoin(iconThread, 2000000000ULL);
+        threadFree(iconThread);
+        iconThread = nullptr;
+    }
+
+    LightLock_Lock(&iconLock);
+    pendingIconQueue.clear();
+    for (auto& item : readyIconQueue) {
+        Paths_freeAsyncPayload(item.second);
+    }
+    readyIconQueue.clear();
+    LightLock_Unlock(&iconLock);
+
     if (iconSheet) { C2D_SpriteSheetFree(iconSheet); iconSheet = nullptr; }
     if (bgSheet) { C2D_SpriteSheetFree(bgSheet); bgSheet = nullptr; }
     if (bottomBGSheet) { C2D_SpriteSheetFree(bottomBGSheet); bottomBGSheet = nullptr; }

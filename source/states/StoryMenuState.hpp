@@ -1,6 +1,7 @@
 #pragma once
 #include "../backend/MusicBeatState.hpp"
 #include "../backend/WeekData.hpp"
+#include "../backend/Paths.hpp"
 #include "SparrowParser.hpp"
 #include "../objects/AccuracyDisplay.hpp"
 #include <vector>
@@ -14,13 +15,19 @@ public:
     struct AsyncLoadRequest {
         enum Type { WEEK_BANNER, BACKGROUND, DIFFICULTY } type;
         int         weekIndex    = -1;   // only for WEEK_BANNER
-        std::string resolvedPath;        // pre-resolved on main thread
+        std::string resolvedPath;
+        std::string modFolder;
+        std::string keyName;
+        std::string altKeyName;
+        std::string fallbackKeyName;
+        bool        allowBaseFallback = false;
     };
 
     struct LoadedResult {
         AsyncLoadRequest::Type type;
         int         weekIndex = -1;
         std::string resolvedPath;
+        AsyncTexPayload payload;
     };
 
     StoryMenuState();
@@ -56,6 +63,10 @@ private:
     std::deque<AsyncLoadRequest> requestQueue;      // protected by loadLock
     std::deque<LoadedResult>     resultQueue;       // protected by loadLock
     std::unordered_set<int>      pendingWeekIndices;// indices in requestQueue
+    std::unordered_map<std::string, std::string> resolvedPathCache;
+    float asyncDebounceTimer = 0.0f;
+    bool  asyncWindowPending = false;
+    bool  asyncDiffPending   = false;
 
     // Unified base game atlas sheets & frames
     C2D_SpriteSheet baseLevelsSheet  = nullptr;
