@@ -62,10 +62,10 @@ GFXBUILD	:=	$(ROMFS)/gfx
 # Otherwise, it falls back to compile the static 2D banner (banner.png).
 ifneq ($(wildcard $(CURDIR)/homemenu/banner.cgfx),)
     BANNER_CMD := bannertool makebanner -ci "$(CURDIR)/homemenu/banner.cgfx" -a "$(CURDIR)/homemenu/menu.wav" -o "$(CURDIR)/build/banner.bin"
-    BANNER_MSG := "[3D BANNER] Compilando banner animado 3D desde banner.cgfx..."
+    BANNER_MSG := "[3D BANNER] Compiling 3D animated banner from banner.cgfx..."
 else
     BANNER_CMD := bannertool makebanner -i "$(CURDIR)/homemenu/banner.png" -a "$(CURDIR)/homemenu/menu.wav" -o "$(CURDIR)/build/banner.bin"
-    BANNER_MSG := "[2D BANNER] banner.cgfx no encontrado. Compilando banner estatico 2D..."
+    BANNER_MSG := "[2D BANNER] banner.cgfx not found. Compiling 2D static banner..."
 endif
 
 #---------------------------------------------------------------------------------
